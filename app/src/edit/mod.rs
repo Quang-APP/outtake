@@ -33,7 +33,7 @@ pub enum Goal { /// Only onto the shelf.
     Mend(Id) }
 #[derive(Clone, Debug)]
 pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Folder }
-enum News { Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>) }
+enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>) }
 
 pub enum Dialog { Export(Box<dialogs::Export>), Settings, Keys, Unsaved(After), New, Lost }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -47,7 +47,7 @@ pub struct Editor {
     pub keys: Vec<(Id, T)>, pub aim: Option<Aim>, pub tab: Option<Tab>, pub line: timeline::Line, pub look: preview::View, pub carry: Option<library::Carry>,
     pub clip_board: Vec<(Id, Clip)>, pub fx_board: Option<Clip>, last: Option<(u64, Instant)>, held: bool, jumped: bool,
     pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
-    pub focus_fx: bool, pub loops: bool, pub speed: f64,
+    pub focus_fx: bool, front: bool, pub loops: bool, pub speed: f64,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -76,9 +76,11 @@ impl Editor {
         let (w, w2) = (st.wake.clone(), st.wake.clone());
         let mut feed = Feed::new(st.gpu.clone(), move || w());
         feed.card = set.card;
+        let (t, w) = (tx.clone(), st.wake.clone());
+        let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
         Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, loops: false, speed: 1.0, st,
+            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, loops: false, speed: 1.0, st,
         }
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
@@ -291,6 +293,7 @@ impl Editor {
     fn news(&mut self) {
         while let Ok(n) = self.rx.try_recv() {
             match n {
+                News::Said(s) => { self.front = true; if let Some(f) = s.strip_prefix("take ") { self.dropped(vec![f.into()], None); } }
                 News::Read => self.busy = self.busy.saturating_sub(1),
                 News::Found(Err((f, e)), _) => self.say(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e)), true),
                 News::Found(Ok(f), g) => { if self.open.is_some() { self.arrived(f, g); } }
@@ -487,6 +490,7 @@ impl Face for Editor {
         let full = ui.max_rect();
         self.held = ctx.input(|i| i.pointer.any_down());
         self.news();
+        if std::mem::take(&mut self.front) { win.front = true; }
         self.shortcuts(&ctx);
         if self.open.is_some() { self.follow(); }
         self.tiles.begin(&ctx, &mut self.strips);

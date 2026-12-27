@@ -1,5 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-use outtake::{brand, edit::Editor, settings::Settings, shell};
+use outtake::{brand, door, edit::Editor, settings::Settings, shell};
 
 fn main() {
     outtake_ff::hush();
@@ -7,6 +7,17 @@ fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let is = |s: &str| args.first().is_some_and(|a| a == s);
     if is("--version") { println!("{} {}", brand::NAME, brand::VERSION); return; }
+    let word = |n: usize| args.get(n).map(|a| a.to_string_lossy().to_string()).unwrap_or_default();
+    // What a shortcut calls. Starting to record opens the recorder if need be.
+    if is("signal") {
+        let what = word(1);
+        if !door::knock("recorder", &what) && what == "toggle" { outtake::rec::run(true); }
+        return;
+    }
+    if is("--record") { if !door::knock("recorder", "show") { outtake::rec::run(false); } return; }
+    // A recording goes to the editor that is open already.
+    if is("--take") { if door::knock("editor", &format!("take {}", word(1))) { return; } }
+    let args: Vec<_> = if is("--take") { args[1..].to_vec() } else { args };
     let set = Settings::load();
     let size = set.window.unwrap_or([1440.0, 900.0]);
     let look = shell::Look { title: brand::NAME.into(), size: [size[0].max(1000.0), size[1].max(640.0)], min: [1000.0, 640.0], fixed: false, top: false, maximized: set.maximized };

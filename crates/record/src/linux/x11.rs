@@ -98,3 +98,19 @@ pub fn start(window: bool, id: u64, p: Plan, sink: Arc<dyn Sink>) -> Result<Runn
     }).map_err(say)?;
     Ok(Running(Box::new(end)))
 }
+/// Takes these keys (Linux codes) together with Super for ourselves, whoever has the keyboard. Tells which one was pressed.
+pub fn hot(codes: &[u8], tell: impl Fn(usize) + Send + 'static) -> Option<Running> {
+    use x11rb::protocol::{Event, xproto::{GrabMode, ModMask}};
+    let (c, n) = x11rb::connect(None).ok()?;
+    let root = c.setup().roots[n].root;
+    let codes: Vec<u8> = codes.iter().map(|k| k + 8).collect();
+    for k in &codes { for lock in [ModMask::default(), ModMask::LOCK, ModMask::M2, ModMask::LOCK | ModMask::M2] { c.grab_key(false, root, ModMask::M4 | lock, *k, GrabMode::ASYNC, GrabMode::ASYNC).ok()?.check().ok()?; } }
+    struct End(Arc<AtomicBool>);
+    impl Drop for End { fn drop(&mut self) { self.0.store(true, Relaxed); } }
+    let stop = Arc::new(AtomicBool::new(false));
+    let end = End(stop.clone());
+    std::thread::Builder::new().name("shortcuts".into()).spawn(move || while !stop.load(Relaxed) {
+        match c.poll_for_event() { Ok(Some(Event::KeyPress(e))) => if let Some(i) = codes.iter().position(|k| *k == e.detail) { tell(i); }, Ok(Some(_)) => {}, Ok(None) => std::thread::sleep(Duration::from_millis(15)), Err(_) => return }
+    }).ok()?;
+    Some(Running(Box::new(end)))
+}
