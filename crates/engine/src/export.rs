@@ -1,6 +1,6 @@
 //! Writes a project out as a film. Painting, bringing pictures back from the card and packing them run side by side.
 use crate::{gifs, import, store};
-use outtake_core::{Fps, Media, MediaKind, Project, SAMPLE, SEC, T, samples, secs};
+use outtake_core::{diary, Fps, Media, MediaKind, Project, SAMPLE, SEC, T, samples, secs};
 use outtake_ff::{Box_, Codec, Film, Raw, Rate, Shape, SoundOut, VideoOut, Voice, sys};
 use outtake_render::{Comp, Feed, Gpu, wgpu};
 use outtake_sound::mix::Mixer;
@@ -274,7 +274,7 @@ fn light(g: &Arc<Gpu>, m: &Media, to: &Path, pr: &Progress) -> Result<(), String
 /// Runs in the background; ask `progress` how far it is.
 pub struct Task { pub progress: Arc<Progress>, pub order: Order, pub begun: Instant, thread: Option<std::thread::JoinHandle<Result<(), String>>> }
 impl Task {
-    pub fn start(g: Arc<Gpu>, p: Arc<Project>, order: Order, wake: impl Fn() + Send + 'static) -> Task { let progress = Arc::new(Progress::default()); let (pr, o) = (progress.clone(), order.clone()); Task { progress, order, begun: Instant::now(), thread: std::thread::Builder::new().name("export".into()).spawn(move || { let r = run(&g, &p, &o, &pr); wake(); r }).ok() } }
+    pub fn start(g: Arc<Gpu>, p: Arc<Project>, order: Order, wake: impl Fn() + Send + 'static) -> Task { let progress = Arc::new(Progress::default()); let (pr, o) = (progress.clone(), order.clone()); Task { progress, order, begun: Instant::now(), thread: std::thread::Builder::new().name("export".into()).spawn(move || { diary::line(&format!("export {}x{} at {} fps, {:?} {:?}", o.w, o.h, o.fps.f(), o.kind, o.pack)); let r = run(&g, &p, &o, &pr); diary::line(&match &r { Ok(()) => "export done".to_string(), Err(e) => format!("export ended: {e}") }); wake(); r }).ok() } }
     /// Makes the light copy of a film.
     pub fn light(g: Arc<Gpu>, m: Media, wake: impl Fn() + Send + 'static) -> Option<Task> {
         let path = light_path(&m)?;

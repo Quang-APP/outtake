@@ -2074,6 +2074,18 @@ Máy chưa có cách quay màn hình (thiếu xdg-desktop-portal)
 This drawing can't be read
 Không đọc được hình vẽ này
 
+This file is damaged, or it is no video, sound or picture
+File này bị hỏng, hoặc không phải video, âm thanh hay ảnh
+
+This file is empty
+File này trống
+
+This file isn't there any more
+File này không còn ở đó nữa
+
+This file may not be read
+App không có quyền đọc file này
+
 This film runs backwards. Turn it round, follow, then turn it back.
 Phim này đang chạy ngược. Hãy cho chạy xuôi, bám theo xong rồi đảo lại.
 

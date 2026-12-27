@@ -50,6 +50,11 @@ impl Reader {
             let mut dec = sys::avcodec_find_decoder(par.codec_id);
             // The built-in AV1 decoder works only with a card.
             if par.codec_id == sys::AV_CODEC_ID_AV1 { dec = sys::avcodec_find_decoder_by_name(if on.is_some() { c"av1".as_ptr() } else { c"libdav1d".as_ptr() }); }
+            // Films one can see through: only libvpx reads how solid they are.
+            if !sys::av_dict_get(s.metadata, c"alpha_mode".as_ptr(), null(), 0).is_null() {
+                let d = sys::avcodec_find_decoder_by_name(if par.codec_id == sys::AV_CODEC_ID_VP8 { c"libvpx".as_ptr() } else { c"libvpx-vp9".as_ptr() });
+                if !d.is_null() && (*d).id == par.codec_id { if on.is_some() { return err("the card can't see through films"); } dec = d; }
+            }
             if dec.is_null() { return err("this kind of video can't be read"); }
             if let Some((k, _)) = on {
                 let mut i = 0;

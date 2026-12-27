@@ -1,5 +1,5 @@
 //! Looks at files from outside and says what they are.
-use outtake_core::{Fps, Media, MediaKind, SEC, Take, Voice, from_us};
+use outtake_core::{diary, Fps, Media, MediaKind, SEC, Take, Voice, from_us};
 use std::path::{Path, PathBuf};
 
 pub const FILMS: &[&str] = &["mp4", "mkv", "mov", "webm", "avi", "m4v", "gif", "ts", "mts", "wmv", "flv", "apng"];
@@ -45,14 +45,30 @@ fn whole(path: &Path) -> Result<PathBuf, String> {
     let to = path.with_file_name(format!("{} (repaired).mkv", path.file_stem().unwrap_or_default().to_string_lossy()));
     if !to.exists() {
         let tmp = to.with_extension("part");
-        outtake_ff::rewrite(path, &tmp, outtake_ff::Box_::Mkv).map_err(|e| { let _ = std::fs::remove_file(&tmp); e.0 })?;
-        std::fs::rename(&tmp, &to).map_err(|e| e.to_string())?;
+        // Where nothing can be written, or there is no room, the film itself still plays.
+        if let Err(e) = outtake_ff::rewrite(path, &tmp, outtake_ff::Box_::Mkv).map_err(|e| e.0).and_then(|()| std::fs::rename(&tmp, &to).map_err(|e| e.to_string())) {
+            diary::line(&format!("no whole copy of {}: {e}", path.display()));
+            let _ = std::fs::remove_file(&tmp);
+            return Ok(path.into());
+        }
         let notes = path.with_extension("notes");
         if notes.exists() { let _ = std::fs::copy(notes, to.with_extension("notes")); }
     }
     Ok(to)
 }
-pub fn find(path: &Path) -> Result<Found, String> { let path = &whole(path)?; Ok(Found { media: look(path)?, camera: camera(path).and_then(|c| look(&c).ok()) }) }
+/// What FFmpeg says, in words that help.
+fn plain(path: &Path, e: String) -> String {
+    match std::fs::metadata(path) {
+        Err(x) if x.kind() == std::io::ErrorKind::NotFound => return "This file isn't there any more".into(),
+        Err(x) if x.kind() == std::io::ErrorKind::PermissionDenied => return "This file may not be read".into(),
+        Ok(m) if m.len() == 0 => return "This file is empty".into(),
+        Ok(_) if std::fs::File::open(path).is_err() => return "This file may not be read".into(),
+        _ => {}
+    }
+    if e.contains("Invalid data") || e.contains("moov") || e.contains("End of file") { "This file is damaged, or it is no video, sound or picture".into() } else { e }
+}
+pub fn find(path: &Path) -> Result<Found, String> { seek(path).map_err(|e| { diary::line(&format!("can't read {}: {e}", path.display())); plain(path, e) }) }
+fn seek(path: &Path) -> Result<Found, String> { let path = &whole(path)?; Ok(Found { media: look(path)?, camera: camera(path).and_then(|c| look(&c).ok()) }) }
 pub fn take(m: &Media) -> Option<Take> { Some(Take::read(&std::fs::read_to_string(m.take.as_ref()?).ok()?)) }
 /// Every file that can be used, folders looked through too.
 pub fn gather(paths: &[PathBuf]) -> Vec<PathBuf> {

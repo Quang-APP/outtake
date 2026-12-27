@@ -9,7 +9,8 @@ use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}, sync
 struct Ask { turn: u64, at: i64, /// Time in the file from one picture on the screen to the next; 0 while it stands still, less than nothing when it runs backwards.
     step: i64, ahead: usize, quit: bool }
 #[derive(Default)]
-struct Out { frames: VecDeque<Frame>, /// The wish these belong to.
+struct Out { /// Where the film's first picture is, once one from before it was asked for: until then that one is seen.
+    head: Option<i64>, frames: VecDeque<Frame>, /// The wish these belong to.
     turn: u64, ended: bool, broken: Option<String> }
 struct Post { ask: Mutex<Ask>, bell: Condvar, out: Mutex<Out>, news: Condvar }
 struct Lane { path: PathBuf, clip: Id, post: Arc<Post>, shown: Option<(i64, Arc<Pic>)>, spare: Option<Pic>, used: Instant }
@@ -39,7 +40,7 @@ impl Lane {
 fn covers(o: &Out, at: i64, back: bool) -> Option<usize> {
     if back { return o.frames.iter().position(|f| f.t <= at); }
     let i = o.frames.partition_point(|f| f.t <= at);
-    if i == 0 { return None; }
+    if i == 0 { return o.frames.front().filter(|f| Some(f.t) == o.head).map(|_| 0); }
     (i < o.frames.len() || o.ended || o.frames[i - 1].t + o.frames[i - 1].long > at).then(|| i - 1)
 }
 fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
@@ -63,7 +64,7 @@ fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
             *a
         };
         let new = a.turn != done.turn;
-        let put = |f: Option<Frame>, first: bool, ended: bool| { let mut o = p.out.lock().unwrap(); if first { o.frames.clear(); o.turn = a.turn; } if let Some(f) = f { if o.frames.back().is_none_or(|l| l.t != f.t) { o.frames.push_back(f); } } o.ended = ended; drop(o); p.news.notify_all(); };
+        let put = |f: Option<Frame>, first: bool, ended: bool| { let mut o = p.out.lock().unwrap(); if first { o.frames.clear(); o.turn = a.turn; } if let Some(f) = f { if first && f.t > a.at { o.head = Some(f.t); } if o.frames.back().is_none_or(|l| l.t != f.t) { o.frames.push_back(f); } } o.ended = ended; drop(o); p.news.notify_all(); };
         let stale = || p.ask.lock().is_ok_and(|n| n.turn != a.turn);
         if a.step == 0 {
             let f = r.at_or(a.at, stale).ok().flatten();
@@ -84,9 +85,11 @@ fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
             let to = if new { a.at } else { p.out.lock().unwrap().frames.back().map_or(a.at, |f| f.t - 1) };
             let n = (a.ahead as i64).max(6);
             let mut v: Vec<Frame> = vec![];
-            for k in (0..n).rev() { let t = to - k * a.step.abs().max(r.step()); if t < 0 { continue; } if let Ok(Some(f)) = r.at_or(t, stale) && v.last().is_none_or(|l| l.t < f.t) { v.push(f); } if stale() { break; } }
-            let e = v.is_empty();
+            let mut head = to < 0;
+            for k in (0..n).rev() { let t = to - k * a.step.abs().max(r.step()); if t < 0 { continue; } if let Ok(Some(f)) = r.at_or(t, stale) && { head |= f.t > t; true } && v.last().is_none_or(|l| l.t < f.t) { v.push(f); } if stale() { break; } }
             let mut o = p.out.lock().unwrap();
+            if !new && let Some(l) = o.frames.back() { v.retain(|f| f.t < l.t); }
+            let e = v.is_empty() || head;
             if new { o.frames.clear(); o.turn = a.turn; }
             o.frames.extend(v.into_iter().rev());
             o.ended = e;
@@ -148,6 +151,17 @@ impl Feed {
     pub fn forget(&mut self, media: Id) { self.images.retain(|k, _| k.0 != media); self.lanes.clear(); }
     pub fn lanes(&self) -> usize { self.lanes.len() }
 }
+/// Half as wide and half as high, every dot the mean of four.
+fn half(i: raster::Image) -> raster::Image {
+    if i.w < 2 || i.h < 2 { return i; }
+    let (w, h, s) = ((i.w / 2) as usize, (i.h / 2) as usize, i.w as usize * 4);
+    let mut data = vec![0u8; w * h * 4];
+    for (y, o) in data.chunks_exact_mut(w * 4).enumerate() {
+        let (a, b) = (&i.data[y * 2 * s..][..s], &i.data[(y * 2 + 1) * s..][..s]);
+        for (x, o) in o.chunks_exact_mut(4).enumerate() { for c in 0..4 { let k = x * 8 + c; o[c] = ((a[k] as u32 + a[k + 4] as u32 + b[k] as u32 + b[k + 4] as u32 + 2) / 4) as u8; } }
+    }
+    raster::Image { w: w as u32, h: h as u32, data, shown: i.shown }
+}
 fn decoded(path: &Path) -> Option<raster::Image> {
     let f = Reader::open(path, Want { rgba: true, ..Default::default() }).ok()?.at(0).ok()??;
     let (w, h) = (f.w as u32, f.h as u32);
@@ -182,12 +196,17 @@ impl Eyes for Feed {
         l.shown.as_ref().map(|s| s.1.clone())
     }
     fn image(&mut self, m: &Media, long: f32) -> Option<Arc<Pic>> {
-        // Drawings are drawn as large as they are shown, in steps; photographs once.
-        let size = if m.kind == MediaKind::Vector { ((long.clamp(16.0, 6000.0).log2() * 2.0).ceil() / 2.0).exp2() as u32 } else { 0 };
+        // Drawings are drawn as large as they are shown, in steps; photographs halved as often as it can't be seen.
+        let size = if m.kind == MediaKind::Vector { ((long.clamp(16.0, 6000.0).log2() * 2.0).ceil() / 2.0).exp2() as u32 } else {
+            let (side, most) = (m.w.max(m.h) as f32, self.g.device.limits().max_texture_dimension_2d.min(8192) as f32);
+            let mut n = (side / long.max(16.0)).log2().floor().max(0.0) as u32;
+            while side / (1u32 << n.min(31)) as f32 > most { n += 1; }
+            1_000_000 + n
+        };
         let k = (m.id, size);
         if let Some(p) = self.images.get(&k) { return Some(p.clone()); }
         let near = || self.images.iter().find(|x| x.0.0 == m.id).map(|x| x.1.clone());
-        let load = { let (path, vector) = (PathBuf::from(&m.path), m.kind == MediaKind::Vector); move || if vector { std::fs::read(&path).ok().and_then(|d| raster::vector(&d, size as f32)) } else { decoded(&path) } };
+        let load = { let (path, vector) = (PathBuf::from(&m.path), m.kind == MediaKind::Vector); move || if vector { std::fs::read(&path).ok().and_then(|d| raster::vector(&d, size as f32)) } else { let mut i = decoded(&path)?; for _ in 0..size - 1_000_000 { i = half(i); } Some(i) } };
         let mut l = self.loading.lock().unwrap();
         let got = match l.get(&k) {
             Some(Some(_)) => l.remove(&k).flatten(),
