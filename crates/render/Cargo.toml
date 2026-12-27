@@ -3,8 +3,21 @@ name = "outtake-render"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Turns a moment of a project into a picture, on the graphics card"
 
 [lints]
 workspace = true
 
 [dependencies]
+outtake-core.workspace = true
+outtake-ff.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+pollster.workspace = true
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash", "fontconfig"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+resvg = { version = "0.51", default-features = false, features = ["system-fonts", "raster-images"] }
+
+[dev-dependencies]
+png = "0.18"

@@ -1,0 +1,227 @@
+//! Brings the pictures of films and images onto the card in time. Every film that runs has a thread of its own that
+//! reads ahead; when the timeline is pulled back and forth, only the newest wish counts.
+use crate::{Eyes, Gpu, Pic, raster};
+use outtake_core::{Clip, Id, Media, MediaKind, Project, SEC, T, Take, What, us};
+use outtake_ff::{Frame, Reader, Want};
+use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}, sync::{Arc, Condvar, Mutex}, time::{Duration, Instant}};
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Ask { turn: u64, at: i64, /// Time in the file from one picture on the screen to the next; 0 while it stands still, less than nothing when it runs backwards.
+    step: i64, ahead: usize, quit: bool }
+#[derive(Default)]
+struct Out { frames: VecDeque<Frame>, /// The wish these belong to.
+    turn: u64, ended: bool, broken: Option<String> }
+struct Post { ask: Mutex<Ask>, bell: Condvar, out: Mutex<Out>, news: Condvar }
+struct Lane { path: PathBuf, clip: Id, post: Arc<Post>, shown: Option<(i64, Arc<Pic>)>, spare: Option<Pic>, used: Instant }
+impl Drop for Lane { fn drop(&mut self) { self.post.ask.lock().unwrap().quit = true; self.post.bell.notify_all(); } }
+type Wake = Arc<dyn Fn() + Send + Sync>;
+
+impl Lane {
+    fn new(path: &Path, card: bool, wake: Wake) -> Lane {
+        let post = Arc::new(Post { ask: Mutex::default(), bell: Condvar::new(), out: Mutex::default(), news: Condvar::new() });
+        let (p, q) = (post.clone(), path.to_path_buf());
+        let _ = std::thread::Builder::new().name("film".into()).spawn(move || run(&p, &q, card, wake));
+        Lane { path: path.into(), clip: 0, post, shown: None, spare: None, used: Instant::now() }
+    }
+    fn wish(&self, at: i64, step: i64, ahead: usize, jump: bool) -> u64 {
+        let mut a = self.post.ask.lock().unwrap();
+        if a.at == at && a.step == step && a.ahead == ahead && !jump { return a.turn; }
+        // While it runs, a new time is no new wish: the thread is on its way there already.
+        let runs = step != 0 && a.step.signum() == step.signum() && (a.step - step).abs() <= a.step.abs() / 4 && { let d = (at - a.at) * step.signum(); (0..=(step.abs() * 30).max(400_000)).contains(&d) };
+        if !runs || jump { a.turn += 1; }
+        (a.at, a.step, a.ahead) = (at, step, ahead);
+        let t = a.turn;
+        drop(a);
+        self.post.bell.notify_all();
+        t
+    }
+}
+fn covers(o: &Out, at: i64, back: bool) -> Option<usize> {
+    if back { return o.frames.iter().position(|f| f.t <= at); }
+    let i = o.frames.partition_point(|f| f.t <= at);
+    if i == 0 { return None; }
+    (i < o.frames.len() || o.ended || o.frames[i - 1].t + o.frames[i - 1].long > at).then(|| i - 1)
+}
+fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
+    let mut r = match Reader::open(path, Want { card, ..Default::default() }) { Ok(r) => r, Err(e) => { let mut o = p.out.lock().unwrap(); o.broken = Some(e.0); o.ended = true; drop(o); p.news.notify_all(); wake(); return } };
+    let mut done = Ask::default();
+    loop {
+        // What is wanted now?
+        let a = {
+            let mut a = p.ask.lock().unwrap();
+            loop {
+                if a.quit { return; }
+                if a.turn != done.turn { break; }
+                if a.step != 0 {
+                    let mut o = p.out.lock().unwrap();
+                    // Those that have been shown make room.
+                    if a.step > 0 { while o.frames.len() > 1 && o.frames[1].t <= a.at { o.frames.pop_front(); } } else { while o.frames.len() > 1 && o.frames[0].t > a.at { o.frames.pop_front(); } }
+                    if o.frames.len() < a.ahead && !o.ended { break; }
+                }
+                a = p.bell.wait(a).unwrap();
+            }
+            *a
+        };
+        let new = a.turn != done.turn;
+        let put = |f: Option<Frame>, first: bool, ended: bool| { let mut o = p.out.lock().unwrap(); if first { o.frames.clear(); o.turn = a.turn; } if let Some(f) = f { if o.frames.back().is_none_or(|l| l.t != f.t) { o.frames.push_back(f); } } o.ended = ended; drop(o); p.news.notify_all(); };
+        let stale = || p.ask.lock().is_ok_and(|n| n.turn != a.turn);
+        if a.step == 0 {
+            let f = r.at_or(a.at, stale).ok().flatten();
+            put(f, true, true);
+            wake();
+        } else if a.step > 0 {
+            let far = a.step > r.step() * 5 / 2;
+            if new { let f = r.at_or(a.at, stale).ok().flatten(); let e = f.is_none(); put(f, true, e); wake(); }
+            else if far {
+                let last = p.out.lock().unwrap().frames.back().map_or(a.at, |f| f.t);
+                let next = last.max(a.at - a.step) + a.step;
+                let f = r.at(next).ok().flatten();
+                let e = f.as_ref().is_none_or(|f| f.t <= last);
+                put(f, false, e);
+            } else { match r.forward() { Ok(Some(f)) => put(Some(f), false, false), _ => put(None, false, true) } }
+        } else {
+            // Backwards: a stretch is read forwards and handed out from its end.
+            let to = if new { a.at } else { p.out.lock().unwrap().frames.back().map_or(a.at, |f| f.t - 1) };
+            let n = (a.ahead as i64).max(6);
+            let mut v: Vec<Frame> = vec![];
+            for k in (0..n).rev() { let t = to - k * a.step.abs().max(r.step()); if t < 0 { continue; } if let Ok(Some(f)) = r.at_or(t, stale) && v.last().is_none_or(|l| l.t < f.t) { v.push(f); } if stale() { break; } }
+            let e = v.is_empty();
+            let mut o = p.out.lock().unwrap();
+            if new { o.frames.clear(); o.turn = a.turn; }
+            o.frames.extend(v.into_iter().rev());
+            o.ended = e;
+            drop(o);
+            p.news.notify_all();
+            wake();
+        }
+        done = a;
+    }
+}
+
+pub struct Feed {
+    g: Arc<Gpu>, wake: Wake, lanes: Vec<Lane>, images: HashMap<(Id, u32), Arc<Pic>>, loading: Arc<Mutex<HashMap<(Id, u32), Option<raster::Image>>>>, cubes: HashMap<String, Option<Arc<wgpu::Texture>>>,
+    /// Smaller copies of heavy films, only for looking at.
+    pub light: HashMap<Id, PathBuf>, pub takes: HashMap<Id, Arc<Take>>, /// Waits for the right picture instead of showing the nearest one.
+    pub exact: bool, pub card: bool, busy: HashSet<Id>, /// Speed of the playhead; 0 while it stands.
+    rate: f64, one: i64, now: T, jump: bool, pub late: u32,
+}
+impl Feed {
+    pub fn new(g: Arc<Gpu>, wake: impl Fn() + Send + Sync + 'static) -> Feed { Feed { g, wake: Arc::new(wake), lanes: vec![], images: HashMap::new(), loading: Arc::default(), cubes: HashMap::new(), light: HashMap::new(), takes: HashMap::new(), exact: false, card: true, busy: HashSet::new(), rate: 0.0, one: 16_667, now: 0, jump: false, late: 0 } }
+    /// Before a moment is painted. `rate` says how fast the playhead runs, `jump` that it was put elsewhere.
+    pub fn ready(&mut self, p: &Project, t: T, rate: f64, jump: bool) {
+        (self.rate, self.one, self.jump) = (rate, us(p.fps.one()), jump);
+        self.now = t;
+        self.busy.clear();
+        let mut soon = vec![];
+        let ahead = if rate > 0.0 || self.exact { SEC * 7 / 10 } else { 0 };
+        for tr in p.pictures.iter().filter(|x| p.plays(x)) {
+            let i = tr.clips.partition_point(|c| c.at <= t);
+            let half = |k: usize| tr.clips.get(k).and_then(|c| c.cut.as_ref()).map_or(0, |x| x.long / 2 + p.fps.one());
+            if i > 0 && t < tr.clips[i - 1].end() { self.busy.insert(tr.clips[i - 1].id); if t < tr.clips[i - 1].at + half(i - 1) && i > 1 { self.busy.insert(tr.clips[i - 2].id); } }
+            if i < tr.clips.len() {
+                let c = &tr.clips[i];
+                if c.at - t <= ahead + half(i) {
+                    // Cut but not moved: the same thread simply reads on.
+                    let on = i > 0 && { let b = &tr.clips[i - 1]; b.end() == c.at && b.what == c.what && !b.back && !c.back && (b.source(b.long) - c.source(0)).abs() < SEC / 20 && half(i) == 0 };
+                    if !on { self.busy.insert(c.id); if matches!(c.what, What::Film { .. }) && t < c.at - half(i) { soon.push(c.clone()); } }
+                }
+            }
+        }
+        for c in soon { if let What::Film { media } = c.what && let Some(m) = p.media(media).cloned() { let first = c.source_us(-(c.cut.as_ref().map_or(0, |x| x.long / 2))).max(0); let n = self.lane(&c, &m, first); let step = self.step(&c, 0).max(1); let l = &mut self.lanes[n]; l.used = Instant::now(); l.wish(first, step, 3, false); } }
+        self.lanes.retain(|l| self.busy.contains(&l.clip) || l.used.elapsed() < Duration::from_secs(4));
+    }
+    fn step(&self, c: &Clip, t: T) -> i64 { let s = (self.one as f64 * self.rate.abs().max(if self.exact { 1.0 } else { 0.0 }) * c.speed.at(t) as f64) as i64; if c.back != (self.rate < 0.0) { -s } else { s } }
+    fn lane(&mut self, c: &Clip, m: &Media, at: i64) -> usize {
+        let path = if self.exact { None } else { self.light.get(&m.id) }.cloned().unwrap_or_else(|| PathBuf::from(&m.path));
+        if let Some(i) = self.lanes.iter().position(|l| l.clip == c.id && l.path == path) { return i; }
+        // One that has nothing to do any more and knows this file; the nearest one.
+        let free = self.lanes.iter().enumerate().filter(|(_, l)| l.path == path && !self.busy.contains(&l.clip)).min_by_key(|(_, l)| (l.post.ask.lock().unwrap().at - at).abs()).map(|x| x.0);
+        if let Some(i) = free { self.lanes[i].clip = c.id; return i; }
+        if self.lanes.len() >= 10 && let Some(i) = self.lanes.iter().enumerate().filter(|(_, l)| !self.busy.contains(&l.clip)).min_by_key(|(_, l)| l.used).map(|x| x.0) { self.lanes.swap_remove(i); }
+        let mut l = Lane::new(&path, self.card, self.wake.clone());
+        l.clip = c.id;
+        self.lanes.push(l);
+        self.lanes.len() - 1
+    }
+    /// Whether everything that was asked for has arrived.
+    pub fn settled(&self) -> bool { self.lanes.iter().filter(|l| self.busy.contains(&l.clip)).all(|l| { let a = *l.post.ask.lock().unwrap(); let o = l.post.out.lock().unwrap(); o.turn == a.turn && (a.step != 0 || o.ended) }) && self.loading.lock().unwrap().values().all(|v| v.is_some()) }
+    pub fn forget(&mut self, media: Id) { self.images.retain(|k, _| k.0 != media); self.lanes.clear(); }
+    pub fn lanes(&self) -> usize { self.lanes.len() }
+}
+fn decoded(path: &Path) -> Option<raster::Image> {
+    let f = Reader::open(path, Want { rgba: true, ..Default::default() }).ok()?.at(0).ok()??;
+    let (w, h) = (f.w as u32, f.h as u32);
+    let mut data = vec![0u8; (w * h * 4) as usize];
+    let (d, s) = f.plane(0);
+    for (o, i) in data.chunks_exact_mut(w as usize * 4).zip(d.chunks(s)) { for (o, p) in o.chunks_exact_mut(4).zip(i.chunks_exact(4)) { let a = p[3] as u32; o.copy_from_slice(&[(p[0] as u32 * a / 255) as u8, (p[1] as u32 * a / 255) as u8, (p[2] as u32 * a / 255) as u8, p[3]]); } }
+    Some(raster::Image { w, h, data, shown: (w as f32, h as f32) })
+}
+impl Eyes for Feed {
+    fn film(&mut self, c: &Clip, m: &Media, at: i64) -> Option<Arc<Pic>> {
+        let n = self.lane(c, m, at);
+        self.busy.insert(c.id);
+        let v = self.step(c, self.now - c.at);
+        let at = at.clamp(0, us(m.long).max(0));
+        let (g, exact, jump) = (self.g.clone(), self.exact, self.jump);
+        let ahead = if exact { 6 } else { 7 };
+        let step = if exact || self.rate != 0.0 { v } else { 0 };
+        let l = &mut self.lanes[n];
+        l.used = Instant::now();
+        let turn = l.wish(at, step, if step == 0 { 1 } else { ahead }, jump);
+        let mut o = l.post.out.lock().unwrap();
+        if exact { let end = Instant::now() + Duration::from_secs(20); while !(o.turn == turn && covers(&o, at, step < 0).is_some() || o.broken.is_some() || o.turn == turn && o.ended) { let (n, w) = l.post.news.wait_timeout(o, Duration::from_millis(500)).unwrap(); o = n; l.post.bell.notify_all(); if w.timed_out() && Instant::now() > end { break; } } }
+        let i = covers(&o, at, step < 0).or_else(|| if o.frames.is_empty() { None } else if step < 0 { Some(o.frames.len() - 1) } else { Some(o.frames.partition_point(|f| f.t <= at).saturating_sub(1)) });
+        if step != 0 && covers(&o, at, step < 0).is_none() && !o.ended { self.late += 1; }
+        let f = i.map(|i| o.frames[i].clone());
+        drop(o);
+        if step != 0 { l.post.bell.notify_all(); }
+        if let Some(f) = f && l.shown.as_ref().is_none_or(|s| s.0 != f.t) {
+            let old = l.shown.take().and_then(|s| Arc::try_unwrap(s.1).ok()).or(l.spare.take());
+            l.shown = Some((f.t, Arc::new(Pic::load(&g, &f, old, (m.w as f32, m.h as f32), m.turn))));
+        }
+        l.shown.as_ref().map(|s| s.1.clone())
+    }
+    fn image(&mut self, m: &Media, long: f32) -> Option<Arc<Pic>> {
+        // Drawings are drawn as large as they are shown, in steps; photographs once.
+        let size = if m.kind == MediaKind::Vector { ((long.clamp(16.0, 6000.0).log2() * 2.0).ceil() / 2.0).exp2() as u32 } else { 0 };
+        let k = (m.id, size);
+        if let Some(p) = self.images.get(&k) { return Some(p.clone()); }
+        let near = || self.images.iter().find(|x| x.0.0 == m.id).map(|x| x.1.clone());
+        let load = { let (path, vector) = (PathBuf::from(&m.path), m.kind == MediaKind::Vector); move || if vector { std::fs::read(&path).ok().and_then(|d| raster::vector(&d, size as f32)) } else { decoded(&path) } };
+        let mut l = self.loading.lock().unwrap();
+        let got = match l.get(&k) {
+            Some(Some(_)) => l.remove(&k).flatten(),
+            Some(None) if !self.exact => return near(),
+            _ if self.exact => { drop(l); load() }
+            _ => { l.insert(k, None); let (q, w) = (self.loading.clone(), self.wake.clone()); drop(l); let near = near(); std::thread::spawn(move || { let i = load().unwrap_or(raster::Image { w: 1, h: 1, data: vec![0; 4], shown: (1.0, 1.0) }); q.lock().unwrap().insert(k, Some(i)); w(); }); return near; }
+        }?;
+        if got.w.max(got.h) > self.g.device.limits().max_texture_dimension_2d { return None; }
+        let p = Arc::new(Pic::image(&self.g, &got));
+        self.images.retain(|x, _| x.0 != m.id);
+        if self.images.values().map(|p| p.bytes()).sum::<usize>() > 384 << 20 { self.images.clear(); }
+        self.images.insert(k, p.clone());
+        Some(p)
+    }
+    fn cube(&mut self, path: &str) -> Option<Arc<wgpu::Texture>> {
+        let g = self.g.clone();
+        self.cubes.entry(path.into()).or_insert_with(|| {
+            let (n, d) = lut(&std::fs::read_to_string(path).ok()?)?;
+            let t = g.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: n, height: n, depth_or_array_layers: n }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D3, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+            g.queue.write_texture(t.as_image_copy(), &d, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 4), rows_per_image: Some(n) }, t.size());
+            Some(Arc::new(t))
+        }).clone()
+    }
+    fn keys(&mut self, m: &Media, us: i64) -> Vec<(String, f32)> { self.takes.get(&m.id).map_or(vec![], |t| t.pressed(us)) }
+}
+/// Reads a .cube file.
+pub fn lut(s: &str) -> Option<(u32, Vec<u8>)> {
+    let mut n = 0u32;
+    let mut d = vec![];
+    for l in s.lines() {
+        let l = l.trim();
+        if let Some(x) = l.strip_prefix("LUT_3D_SIZE") { n = x.trim().parse().ok()?; continue; }
+        let mut w = l.split_whitespace();
+        if let (Some(a), Some(b), Some(c)) = (w.next(), w.next(), w.next()) && let (Ok(a), Ok(b), Ok(c)) = (a.parse::<f32>(), b.parse::<f32>(), c.parse::<f32>()) { let q = |x: f32| (x.clamp(0.0, 1.0) * 255.0 + 0.5) as u8; d.extend([q(a), q(b), q(c), 255]); }
+    }
+    ((2..=128).contains(&n) && d.len() == (n * n * n * 4) as usize).then_some((n, d))
+}

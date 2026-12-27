@@ -151,6 +151,7 @@ impl Project {
             self.put(track, r);
             out.push(new);
         }
+        self.check_cuts();
         out
     }
 
@@ -231,6 +232,7 @@ impl Project {
         let by = by.clamp(l1.max(l2) - e, h1.min(h2) - e);
         if let Some(c) = self.clip_mut(a) { c.trim_right(by); }
         if let Some(c) = self.clip_mut(b) { c.trim_left(by); }
+        self.check_cuts();
         by
     }
     /// Shows another part of the file in the same place.
@@ -250,14 +252,16 @@ impl Project {
         for id in &ids {
             let Some(c) = self.clip(*id) else { continue };
             if !c.what.runs() { continue; }
-            let long = ((c.span() as f64 / rate as f64).round() as T).max(SHORTEST);
-            new.push((*id, long, c.long as f64));
+            // Never so fast that less than a picture is left.
+            let rate = rate.min(c.span() as f32 / SHORTEST as f32);
+            let long = ((c.span() as f64 / rate as f64).floor() as T).max(SHORTEST);
+            new.push((*id, long, c.long as f64, rate));
             let t = self.track_of(*id).unwrap();
             let next = t.clips.iter().find(|x| x.at >= c.end()).map_or(T::MAX / 4, |n| n.at);
             if c.at + long > next { grow = grow.max(c.at + long - next); edge = edge.min(c.end()); }
         }
         if grow > 0 { self.shift(edge, grow); }
-        for (id, long, was) in new { if let Some(c) = self.clip_mut(id) { c.speed = Anim::new(rate); c.long = long; let k = long as f64 / was; for p in c.props() { if p != Prop::Speed && let Some(a) = c.anim_mut(p) { a.stretch(k); } } } }
+        for (id, long, was, rate) in new { if let Some(c) = self.clip_mut(id) { c.speed = Anim::new(rate); c.long = long; let k = long as f64 / was; for p in c.props() { if p != Prop::Speed && let Some(a) = c.anim_mut(p) { a.stretch(k); } } } }
         self.check_cuts();
     }
     /// Changes the pace inside of a clip and keeps its length on the timeline, if the file is long enough for it.

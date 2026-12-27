@@ -7,8 +7,9 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Want { /// Let the graphics card read it when it can.
     pub card: bool, /// Shrink to fit into this, for thumbnails and for measuring.
-    pub fit: Option<(usize, usize)>, /// Only brightness matters; small and quick.
-    pub threads: usize }
+    pub fit: Option<(usize, usize)>, /// How many threads may work on it; 0 is as many as make sense.
+    pub threads: usize, /// Always red, green and blue.
+    pub rgba: bool }
 
 /// Reads the pictures of one file. Going forward is cheap, going back starts at the last whole picture.
 pub struct Reader {
@@ -144,7 +145,7 @@ impl Reader {
             let matrix = match f.colorspace { x if x == sys::AVCOL_SPC_BT709 => 709, x if x == sys::AVCOL_SPC_BT2020_NCL || x == sys::AVCOL_SPC_BT2020_CL => 2020, x if x == sys::AVCOL_SPC_SMPTE170M || x == sys::AVCOL_SPC_BT470BG => 601, _ => if full && (*self.codec).codec_id == sys::AV_CODEC_ID_MJPEG { 601 } else if f.height >= 720 || f.width >= 1280 { 709 } else { 601 } };
             let curve = match f.color_trc { x if x == sys::AVCOL_TRC_SMPTE2084 => Curve::Pq, x if x == sys::AVCOL_TRC_ARIB_STD_B67 => Curve::Hlg, _ => Curve::Sdr };
             let whole = d.log2_chroma_w == 0 && d.nb_components >= 3;
-            let (pixels, to) = if alpha || rgb || whole { (Pixels::Rgba, sys::AV_PIX_FMT_RGBA) } else if d.comp[0].depth > 8 { (Pixels::P010, sys::AV_PIX_FMT_P010LE) } else { (Pixels::Nv12, sys::AV_PIX_FMT_NV12) };
+            let (pixels, to) = if alpha || rgb || whole || self.want.rgba { (Pixels::Rgba, sys::AV_PIX_FMT_RGBA) } else if d.comp[0].depth > 8 { (Pixels::P010, sys::AV_PIX_FMT_P010LE) } else { (Pixels::Nv12, sys::AV_PIX_FMT_NV12) };
             let (mut w, mut h) = ((f.width as f64 * self.sar).round() as i32, f.height);
             // Stretched pixels are straightened by the renderer, which knows how large the picture is; here only when shrinking.
             if self.want.fit.is_none() { w = f.width; }
@@ -153,7 +154,7 @@ impl Reader {
                 let shape = (f.format, f.width, f.height, w, h);
                 if self.sws.is_null() || self.shape != shape {
                     sys::sws_freeContext(self.sws);
-                    self.sws = sys::sws_getContext(f.width, f.height, f.format as _, w, h, to, if self.want.fit.is_some() { sys::SWS_AREA } else { sys::SWS_BILINEAR } as c_int, null_mut(), null_mut(), null());
+                    self.sws = sys::sws_getContext(f.width, f.height, f.format as _, w, h, to, (if self.want.fit.is_some() { sys::SWS_AREA } else { sys::SWS_BICUBIC }) as c_int | if self.want.rgba { (sys::SWS_FULL_CHR_H_INT | sys::SWS_ACCURATE_RND) as c_int } else { 0 }, null_mut(), null_mut(), null());
                     self.shape = shape;
                     if self.sws.is_null() { return err("this kind of picture can't be read"); }
                     if !rgb && pixels == Pixels::Rgba {
