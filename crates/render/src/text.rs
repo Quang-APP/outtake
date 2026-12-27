@@ -42,8 +42,8 @@ impl Texts {
 
     fn sheet(&mut self, g: &Gpu, t: &Text, px: f32, wide: f32) -> Rc<Sheet> {
         let size = (t.size * px).clamp(2.0, 2000.0);
-        let edge = (t.edge * size).max(0.0);
-        let blur = t.shadow_blur * size;
+        let edge = t.edge.clamp(0.0, 1.0) * size;
+        let blur = t.shadow_blur.clamp(0.0, 1.0) * size;
         let mut h = std::hash::DefaultHasher::new();
         (&t.s, &t.font, t.caps, t.align as u8, [size, edge, blur, t.gap, t.line, t.width * wide].map(f32::to_bits)).hash(&mut h);
         let key = h.finish();

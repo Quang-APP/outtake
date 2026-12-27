@@ -20,4 +20,5 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 resvg = { version = "0.51", default-features = false, features = ["system-fonts", "raster-images"] }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 png = "0.18"
