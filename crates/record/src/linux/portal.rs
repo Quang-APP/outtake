@@ -27,7 +27,8 @@ pub fn still() -> std::io::Result<String> {
     let mut bus = Bus::session()?;
     bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", &[V::text("type='signal',interface='org.freedesktop.portal.Request',member='Response'")])?;
     let mut t = Talk { bus, n: 0, face: "org.freedesktop.portal.Screenshot" };
-    let r = t.ask("Screenshot", vec![V::text("")], vec![("interactive", V::Bool(false)), ("modal", V::Bool(false))], Duration::from_secs(120))?;
+    // Whoever once said no still gets the desktop's own way of choosing, which needs no leave.
+    let r = match t.ask("Screenshot", vec![V::text("")], vec![("interactive", V::Bool(false)), ("modal", V::Bool(false))], Duration::from_secs(120)) { Ok(r) => r, Err(_) => t.ask("Screenshot", vec![V::text("")], vec![("interactive", V::Bool(true))], Duration::from_secs(600))? };
     r.get("uri").and_then(|v| v.inner().as_str()).map(String::from).ok_or_else(|| Error::other("The desktop gave no picture"))
 }
 fn number(v: Option<&V>) -> u32 { match v.map(V::inner) { Some(V::U32(n)) => *n, Some(V::I32(n)) => *n as u32, _ => 0 } }

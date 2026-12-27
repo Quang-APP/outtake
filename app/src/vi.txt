@@ -1927,6 +1927,9 @@ Máy này không cho app nghe phím. Trong cài đặt bàn phím, thêm lệnh:
 This desktop doesn't share its pictures
 Máy này không chia sẻ được hình màn hình
 
+This desktop doesn't take pictures on its clipboard. Save it instead.
+Màn hình nền này không nhận ảnh qua bộ nhớ tạm. Bạn lưu ảnh nhé.
+
 This desktop has no way to record its screen (xdg-desktop-portal is missing)
 Máy chưa có cách quay màn hình (thiếu xdg-desktop-portal)
 

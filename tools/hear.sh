@@ -11,7 +11,7 @@ b=${HEAR_BUILD:-$root/vendor/build/hear-$t}; o=$root/vendor/hear/$t; mkdir -p "$
 set -- -S "$src/whisper.cpp" -B "$b" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
 if [ $t = windows ]; then
     get Vulkan-Headers https://github.com/KhronosGroup/Vulkan-Headers v1.4.328
-    printf 'LIBRARY vulkan-1.dll\nEXPORTS\nvkGetInstanceProcAddr\nvkGetDeviceProcAddr\n' > "$b/vulkan-1.def"
+    printf 'LIBRARY vulkan-1.dll\nEXPORTS\nvkGetInstanceProcAddr\nvkGetDeviceProcAddr\nvkGetPhysicalDeviceFeatures2\n' > "$b/vulkan-1.def"
     x86_64-w64-mingw32-dlltool -d "$b/vulkan-1.def" -l "$b/libvulkan-1.a"
     # What older mingw headers lack.
     cat > "$b/lack.h" <<'H'

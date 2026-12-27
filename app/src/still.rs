@@ -214,7 +214,7 @@ impl Still {
         for p in rgba.chunks_exact_mut(4) { p[3] = 255; }
         Ok(Image { w: base.w, h: base.h, rgba })
     }
-    fn end(&mut self, r: Result<String, String>) { self.bye = Some(match r { Ok(s) => (Instant::now(), s, false), Err(e) => (Instant::now(), e, true) }); }
+    fn end(&mut self, r: Result<String, String>) { self.bye = Some(match r { Ok(s) => (Instant::now(), s, false), Err(e) => (Instant::now(), i18n::find(&e).to_string(), true) }); }
     fn write(&mut self) -> Result<PathBuf, String> {
         let i = self.flat()?;
         let dir = folder();
@@ -277,7 +277,8 @@ impl Face for Still {
     fn show(&mut self, ui: &mut Ui, win: &mut Win) {
         let ctx = ui.ctx().clone();
         let full = ui.max_rect();
-        if let Some((t, _, _)) = &self.bye && t.elapsed().as_secs_f32() > 6.0 { win.close = true; }
+        // After a mistake the drawing goes on: nothing that was drawn is lost.
+        if self.bye.as_ref().is_some_and(|b| b.2 && b.0.elapsed().as_secs_f32() > 6.0) { self.bye = None; }
         if self.tex.is_none() {
             let o = egui::TextureOptions { magnification: egui::TextureFilter::Nearest, ..egui::TextureOptions::LINEAR };
             let (c, b) = coarse(&self.img);
@@ -314,7 +315,7 @@ impl Face for Still {
             ctx.set_cursor_icon(c);
         }
         let press = ctx.input(|i| i.pointer.primary_pressed()) && resp.contains_pointer();
-        if press && self.bye.is_some() { win.close = true; }
+        if press && let Some((_, _, bad)) = &self.bye { if *bad { self.bye = None; } else { win.close = true; } }
         else if press && let Some(q) = mouse {
             let at = inside(q);
             let had = self.typing.is_some();
@@ -413,7 +414,7 @@ impl Face for Still {
         if let Some((t, s, bad)) = &self.bye {
             let left = t.elapsed().as_secs_f32();
             let stay = if *bad { 6.0 } else if s.len() > 20 { 1.5 } else { 0.7 };
-            if left > stay { win.close = true; } else { ctx.request_repaint(); }
+            if left > stay && !*bad { win.close = true; } else { ctx.request_repaint(); }
             let u = motion::soft(left / 0.18);
             let t = ctx.layer_painter(egui::LayerId::new(Order::Foreground, Eid::unique("bye")));
             let g = t.layout(s.clone(), bold(15.0), TEXT, 700.0);

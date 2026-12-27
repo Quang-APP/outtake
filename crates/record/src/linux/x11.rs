@@ -129,6 +129,7 @@ pub fn still() -> Result<(crate::still::Image, i32, i32), String> {
 }
 /// Owns the clipboard with this picture until something else is copied.
 pub fn hold(png: Vec<u8>, ready: impl FnOnce()) -> Result<(), String> {
+    if std::env::var_os("DISPLAY").is_none() { return Err("This desktop doesn't take pictures on its clipboard. Save it instead.".into()); }
     use x11rb::{protocol::{Event, xproto::{ChangeWindowAttributesAux, CreateWindowAux, EventMask, PropMode, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, WindowClass}}, wrapper::ConnectionExt as _};
     let (c, n) = x11rb::connect(None).map_err(say)?;
     let (root, visual) = (c.setup().roots[n].root, c.setup().roots[n].root_visual);
