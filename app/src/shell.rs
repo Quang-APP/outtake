@@ -38,6 +38,8 @@ pub trait Face {
     /// Somebody wants to close it. True when it may.
     fn close(&mut self) -> bool { true }
     fn done(&self) -> bool { false }
+    /// The graphics are gone: keep what must not be lost, before the program starts anew.
+    fn rescue(&mut self) {}
     /// The last thing that happens.
     fn bye(&mut self, _size: egui::Vec2, _maximized: bool) {}
     fn zoom(&self) -> f32 { 1.0 }
@@ -64,7 +66,7 @@ struct Stats { file: PathBuf, first: Option<Duration>, frames: u32, work: Vec<f3
 impl ApplicationHandler for Boot {
     fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         if self.app.is_some() { return; }
-        match App::new(el, self.start, &self.look, self.make.take().unwrap()) { Ok(a) => self.app = Some(a), Err(e) => { eprintln!("{}: {e}", brand::NAME); complain(&e); el.exit(); } }
+        match App::new(el, self.start, &self.look, self.make.take().unwrap()) { Ok(a) => self.app = Some(a), Err(e) => { outtake_core::diary::line(&format!("no graphics: {e}")); eprintln!("{}: {e}", brand::NAME); complain(&e); el.exit(); } }
     }
     fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) { self.woken = true; if let Some(a) = &mut self.app { a.touch(); } }
     fn window_event(&mut self, el: &dyn ActiveEventLoop, id: WindowId, e: WindowEvent) { if let Some(a) = &mut self.app && a.win.id() == id { a.event(el, e); } }
@@ -169,6 +171,15 @@ impl App {
         self.frame(None);
         self.touch();
     }
+    /// After the graphics card was reset (a driver that crashed, a laptop that slept): the same program again, with the work kept.
+    fn reborn(&mut self) -> ! {
+        self.face.rescue();
+        outtake_core::diary::line("starting anew after the graphics went away");
+        // Not in circles, when it happens at every start.
+        if self.start.elapsed() > Duration::from_secs(15) && let Ok(me) = std::env::current_exe() { let _ = std::process::Command::new(me).args(std::env::args_os().skip(1).filter(|a| a.to_string_lossy().starts_with("--"))).spawn(); } else { complain("the graphics card stopped answering"); }
+        outtake_core::diary::close();
+        std::process::exit(1);
+    }
     fn touch(&mut self) { self.fresh = true; self.win.request_redraw(); }
     fn ppp(&self) -> f32 { self.win.scale_factor() as f32 * self.face.zoom() }
     fn time(&self) -> f64 { self.start.elapsed().as_secs_f64() }
@@ -183,6 +194,7 @@ impl App {
         let t0 = Instant::now();
         let s = self.win.surface_size();
         if s.width == 0 || s.height == 0 { return; }
+        if self.gpu.gone.load(std::sync::atomic::Ordering::Relaxed) { self.reborn(); }
         if s.width != self.conf.width || s.height != self.conf.height { (self.conf.width, self.conf.height) = (s.width, s.height); self.surface.configure(&self.gpu.device, &self.conf); self.fresh = true; }
         let ppp = self.ppp();
         if self.fresh || self.jobs.is_empty() { self.interface(el, ppp, [s.width, s.height]); }

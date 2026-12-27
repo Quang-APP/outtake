@@ -14,7 +14,7 @@ pub mod tools;
 
 use crate::{brand, desk, i18n::{self, tr}, settings::Settings, shell::{Face, Stage, Win}, ui::{motion, theme::*, widgets::*}};
 use egui::{Align2, Id as Eid, Key, Order, Pos2, Rect, pos2, vec2};
-use outtake_core::{moves::{By, Move}, *};
+use outtake_core::{diary, moves::{By, Move}, *};
 use outtake_engine::{export, import, play::Player, store, strips::Strips};
 use outtake_render::{Comp, Feed};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::{Arc, mpsc}, time::{Duration, Instant}};
@@ -43,7 +43,8 @@ enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal),
 pub enum Dialog { Export(Box<dialogs::Export>), Settings, Keys, Unsaved(After), New, Lost }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum After { Quit, Home, New(u32, u32), Pick }
-pub struct Toast { pub text: String, pub bad: bool, pub since: Instant, pub open: Option<PathBuf> }
+pub struct Toast { pub text: String, pub bad: bool, pub since: Instant, pub open: Option<PathBuf>, /// A fault worth telling: with a button that copies the details.
+    pub fault: bool }
 
 pub struct Open { pub p: Arc<Project>, pub path: Option<PathBuf>, pub saved: Arc<Project>, pub undo: Vec<Step>, pub redo: Vec<Step> }
 pub struct Editor {
@@ -87,10 +88,15 @@ impl Editor {
         feed.card = set.card;
         let (t, w) = (tx.clone(), st.wake.clone());
         let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
-        Editor {
+        let w3 = st.wake.clone();
+        diary::wake(move || w3());
+        tests_of_faults(&st);
+        let mut e = Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
             follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
-        }
+        };
+        if !diary::before(&store::alive).is_empty() { e.fail(tr("Last time the app stopped by itself. The details can be copied and sent to whoever can help.")); }
+        e
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
 
@@ -272,7 +278,9 @@ impl Editor {
 
     // ---- files ----
 
-    pub fn say(&mut self, s: impl Into<String>, bad: bool) { let text = s.into(); self.toasts.retain(|t| t.text != text); self.toasts.push(Toast { text, bad, since: Instant::now(), open: None }); if self.toasts.len() > 4 { self.toasts.remove(0); } }
+    pub fn say(&mut self, s: impl Into<String>, bad: bool) { let text = s.into(); self.toasts.retain(|t| t.text != text); self.toasts.push(Toast { text, bad, since: Instant::now(), open: None, fault: false }); if self.toasts.len() > 4 { self.toasts.remove(0); } }
+    /// Something didn't work that should have.
+    pub fn fail(&mut self, s: impl Into<String>) { let s = s.into(); diary::line(&format!("told: {s}")); self.say(s, true); if let Some(t) = self.toasts.last_mut() { t.fault = true; } }
     pub fn pick(&mut self, what: Pick) {
         if self.picking { return; }
         self.picking = true;
@@ -311,12 +319,13 @@ impl Editor {
         });
     }
     fn news(&mut self) {
+        if diary::faults() > 0 { self.fail(tr("Something went wrong inside. Your work is still here; save it, and start again if something hangs.")); }
         while let Ok(n) = self.rx.try_recv() {
             match n {
                 News::Said(s) => { self.front = true; if let Some(f) = s.strip_prefix("take ") { self.dropped(vec![f.into()], None); } }
                 News::Worked(id, then) => { self.works.retain(|w| w.id() != id); if let Some(f) = then && self.open.is_some() { f(self); } }
                 News::Read => self.busy = self.busy.saturating_sub(1),
-                News::Found(Err((f, e)), _) => self.say(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e)), true),
+                News::Found(Err((f, e)), _) => self.fail(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e))),
                 News::Found(Ok(f), g) => { if self.open.is_some() { self.arrived(f, g); } }
                 News::Picked(what, v) => {
                     self.picking = false;
@@ -388,7 +397,7 @@ impl Editor {
     pub fn load(&mut self, path: &Path) -> bool {
         match store::open(path) {
             Ok(p) => { let p = Arc::new(p); store::remember(&p, path); self.begin(p.clone(), Some(path.into()), p); let gone = self.p().media.iter().filter(|m| !Path::new(&m.path).exists()).count(); if gone > 0 { self.say(format!("{gone} {}", tr("files are missing. Open Media to find them again.")), true); } true }
-            Err(e) => { self.say(i18n::find(&e).to_string(), true); false }
+            Err(e) => { self.fail(i18n::find(&e).to_string()); false }
         }
     }
     pub fn recover(&mut self, n: usize) { let s = self.lost.remove(n); let old = Arc::new(Project::new("", 16, 16, Fps::new(60))); self.begin(Arc::new(s.project), s.path, old); let _ = std::fs::remove_file(s.file); }
@@ -398,7 +407,7 @@ impl Editor {
         if o.path.as_deref() != Some(path) && let Some(n) = path.file_stem() { Arc::make_mut(&mut o.p).name = n.to_string_lossy().into(); }
         match store::save(&o.p, path) {
             Ok(()) => { o.saved = o.p.clone(); o.path = Some(path.into()); store::all_good(); self.aside_p = None; store::remember(&o.p, path); let f = store::face(path); self.portrait(&f); self.say(tr("Saved"), false); }
-            Err(e) => self.say(format!("{} {e}", tr("It could not be saved:")), true),
+            Err(e) => self.fail(format!("{} {e}", tr("It could not be saved:"))),
         }
     }
     /// The picture for the first screen.
@@ -563,6 +572,7 @@ impl Face for Editor {
     }
     fn close(&mut self) -> bool { self.next(After::Quit); self.quit }
     fn done(&self) -> bool { self.quit }
+    fn rescue(&mut self) { if self.dirty() && let Some(o) = &self.open { store::put_aside(&o.p, o.path.as_deref()); } }
     fn bye(&mut self, size: egui::Vec2, maximized: bool) { self.player.stop(); if !maximized { self.set.window = Some([size.x, size.y]); } self.set.maximized = maximized; self.set.save(); if !self.dirty() { store::all_good(); } for j in &self.jobs { j.stop(); } while self.jobs.iter_mut().any(|j| j.finished().is_none() && j.share() < 0.0) {} }
     fn zoom(&self) -> f32 { if self.set.large { 1.2 } else { 1.0 } }
 }
@@ -618,7 +628,7 @@ impl Editor {
         if let Some((id, t)) = &mut self.light && let Some(r) = t.finished() {
             let (id, path) = (*id, t.order.path.clone());
             self.light = None;
-            match r { Ok(()) => { self.feed.light.insert(id, path); } Err(e) if e == export::STOPPED => {} Err(e) => self.say(format!("{} {}", tr("The light copy failed:"), i18n::find(&e)), true) }
+            match r { Ok(()) => { self.feed.light.insert(id, path); } Err(e) if e == export::STOPPED => {} Err(e) => self.fail(format!("{} {}", tr("The light copy failed:"), i18n::find(&e))) }
         }
         if self.light.is_none() && self.jobs.is_empty() && !self.lights.is_empty() && self.open.is_some() {
             let id = self.lights.remove(0);
@@ -632,9 +642,9 @@ impl Editor {
         self.jobs.retain_mut(|j| match j.finished() { None => true, Some(r) => { out.push((r, j.order.path.clone(), j.begun.elapsed())); false } });
         for (r, path, took) in out {
             match r {
-                Ok(()) => { let s = took.as_secs(); self.toasts.push(Toast { text: format!("{} {} ({}:{:02})", path.file_name().unwrap_or_default().to_string_lossy(), tr("is ready"), s / 60, s % 60), bad: false, since: Instant::now(), open: Some(path) }); }
+                Ok(()) => { let s = took.as_secs(); self.toasts.push(Toast { text: format!("{} {} ({}:{:02})", path.file_name().unwrap_or_default().to_string_lossy(), tr("is ready"), s / 60, s % 60), bad: false, since: Instant::now(), open: Some(path), fault: false }); }
                 Err(e) if e == export::STOPPED => self.say(tr("Export stopped"), false),
-                Err(e) => self.say(format!("{} {}", tr("The export failed:"), i18n::find(&e)), true),
+                Err(e) => self.fail(format!("{} {}", tr("The export failed:"), i18n::find(&e))),
             }
         }
     }
@@ -644,7 +654,7 @@ impl Editor {
         let n = self.toasts.len();
         for i in (0..n).rev() {
             let t = &self.toasts[i];
-            let long = if t.open.is_some() { 12.0 } else if t.bad { 7.0 } else { 2.6 };
+            let long = if t.open.is_some() || t.fault { 14.0 } else if t.bad { 7.0 } else { 2.6 };
             let age = t.since.elapsed().as_secs_f32();
             if age > long { gone = Some(i); continue; }
             let k = (age / 0.18).min(1.0).min((long - age) / 0.25);
@@ -659,6 +669,7 @@ impl Editor {
                     ui.add(egui::Label::new(egui::RichText::new(&t.text).font(font(13.0))).extend());
                     let mut hit = false;
                     if let Some(p) = &t.open { ui.add_space(4.0); if small(ui, PLAY, false, tr("Watch it")).clicked() { desk::open(p); hit = true; } if small(ui, FOLDER, false, tr("Show the folder")).clicked() { desk::reveal(p); hit = true; } }
+                    if t.fault { ui.add_space(4.0); if small(ui, COPY, false, tr("Copy the details, to send them to whoever can help")).clicked() { ui.ctx().copy_text(diary::report()); hit = true; } if small(ui, X, false, tr("Close")).clicked() { hit = true; } }
                     hit
                 }).inner).inner
             });
@@ -667,6 +678,12 @@ impl Editor {
         }
         if let Some(i) = gone { self.toasts.remove(i); }
     }
+}
+/// For trying out what happens then: OUTTAKE_FAULT=helper or gone.
+fn tests_of_faults(st: &Stage) {
+    let Ok(v) = std::env::var("OUTTAKE_FAULT") else { return };
+    let (g, w) = (st.gpu.clone(), st.wake.clone());
+    std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(if v == "gone" { 17 } else { 3 })); if v == "gone" { g.gone.store(true, std::sync::atomic::Ordering::Relaxed); w(); } else { panic!("only a try") } });
 }
 pub fn title_of() -> &'static str { brand::NAME }
 /// Numbers for things that count as the same change while they are pulled.

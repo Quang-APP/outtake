@@ -42,6 +42,8 @@ impl Rec {
         let (t, w) = (tx.clone(), st.wake.clone());
         let _ = door::open("recorder", move |s| { let _ = t.send(News::Said(s)); w(); });
         let (t, w) = (tx.clone(), st.wake.clone());
+        let w3 = st.wake.clone();
+        outtake_core::diary::wake(move || w3());
         let hot = hot::listen(move |k| { let _ = t.send(News::Hot(k)); w(); });
         let mut r = Rec { st, set, saved: wish.clone(), wish, run: None, state: State::default(), asked: false, go, error: None, word: None, last: None, tx, rx, places: vec![], mics: vec![], cams: vec![], listed: Instant::now(), face: None, eye: None, looked: Instant::now(), front: false, down: false, quit: false, hot, kept: false, keys_on: false, more: false, blip: None, awake: true, size: vec2(W, TALL) };
         r.lists();

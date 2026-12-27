@@ -1,5 +1,6 @@
 //! What a project is, and every way to change it.
 pub mod anim;
+pub mod diary;
 pub mod edit;
 pub mod fx;
 pub mod model;

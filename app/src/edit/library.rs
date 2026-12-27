@@ -443,7 +443,7 @@ fn hear(ed: &mut Editor, id: &str) {
     let Some(v) = made::make(id) else { return };
     let (mut at, vol) = (0, ed.set.volume.max(0.2));
     let r = outtake_sound::device::play(&ed.set.speaker, Box::new(move |b| { for x in b.iter_mut() { *x = v.get(at).copied().unwrap_or(0.0) * vol; at += 1; } }), Box::new(|_| {}));
-    match r { Ok(r) => *ON.lock().unwrap() = Some(r), Err(e) => ed.say(format!("{} {e}", tr("No sound:")), true) }
+    match r { Ok(r) => *ON.lock().unwrap() = Some(r), Err(e) => ed.fail(format!("{} {e}", tr("No sound:"))) }
 }
 
 /// Puts something from the shelf on the timeline. `over` is the clip it was dropped on.

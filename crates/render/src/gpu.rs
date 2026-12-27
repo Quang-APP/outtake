@@ -1,8 +1,10 @@
 //! The graphics card: short ways to make what the renderer needs on it.
+use outtake_core::diary;
 use std::sync::Arc;
 use wgpu::TextureFormat as F;
 
-pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub nearest: wgpu::Sampler, pub linear: wgpu::Sampler, pub mirror: wgpu::Sampler, /// Sixteen bits a colour can be read as they come.
+pub struct Gpu { /// The card was reset, for example by its driver: nothing can be drawn with it any more.
+    pub gone: Arc<std::sync::atomic::AtomicBool>, pub device: wgpu::Device, pub queue: wgpu::Queue, pub nearest: wgpu::Sampler, pub linear: wgpu::Sampler, pub mirror: wgpu::Sampler, /// Sixteen bits a colour can be read as they come.
     pub deep: bool, pub name: String, pub soft: bool }
 /// What pictures are laid over each other in: enough room for light above white and no steps in the dark.
 pub const CANVAS: F = F::Rgba16Float;
@@ -15,8 +17,13 @@ pub fn describe(a: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
 impl Gpu {
     pub fn on(device: wgpu::Device, queue: wgpu::Queue, info: &wgpu::AdapterInfo) -> Arc<Gpu> {
         use wgpu::{AddressMode::*, FilterMode::*};
+        let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        diary::fact("Graphics", format!("{} ({:?}, {} {})", info.name, info.backend, info.driver, info.driver_info));
+        device.on_uncaptured_error(Arc::new(|e| diary::fault(&format!("graphics: {}", e.to_string().chars().take(900).collect::<String>()))));
+        let g = gone.clone();
+        device.set_device_lost_callback(move |why, s| if !matches!(why, wgpu::DeviceLostReason::Destroyed) { g.store(true, std::sync::atomic::Ordering::Relaxed); diary::fault(&format!("the graphics card went away: {s}")); });
         let sampler = |f, a| device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: f, min_filter: f, address_mode_u: a, address_mode_v: a, ..Default::default() });
-        Arc::new(Gpu { nearest: sampler(Nearest, ClampToEdge), linear: sampler(Linear, ClampToEdge), mirror: sampler(Linear, MirrorRepeat), deep: device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM), name: info.name.clone(), soft: info.device_type == wgpu::DeviceType::Cpu, device, queue })
+        Arc::new(Gpu { gone, nearest: sampler(Nearest, ClampToEdge), linear: sampler(Linear, ClampToEdge), mirror: sampler(Linear, MirrorRepeat), deep: device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM), name: info.name.clone(), soft: info.device_type == wgpu::DeviceType::Cpu, device, queue })
     }
     /// Without a window: for writing films, for tests and tools.
     pub fn alone() -> Result<Arc<Gpu>, String> {

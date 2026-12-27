@@ -23,7 +23,7 @@ impl Editor {
         self.works.push(Work { id, done, stop });
         std::thread::spawn(move || {
             let w = wake.clone();
-            let r = f(&|x| { let n = (x.clamp(0.0, 1.0) * 1000.0) as u32; if d.swap(n, Relaxed) != n { w(); } }, &|| s.load(Relaxed));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&|x| { let n = (x.clamp(0.0, 1.0) * 1000.0) as u32; if d.swap(n, Relaxed) != n { w(); } }, &|| s.load(Relaxed)))).unwrap_or(None);
             let _ = tx.send(News::Worked(id, if s.load(Relaxed) { None } else { r }));
             wake();
         });
@@ -179,7 +179,7 @@ impl Editor {
         self.work("subs", move |tell, stop| {
             let r = m.fetch(tell, stop);
             if stop() { return None; }
-            Some(Box::new(move |ed: &mut Editor| match r { Ok(()) => { ed.say(tr("Ready. From now on it works without the internet."), false); ed.subtitles(); } Err(e) => ed.say(i18n::find(&e), true) }) as Then)
+            Some(Box::new(move |ed: &mut Editor| match r { Ok(()) => { ed.say(tr("Ready. From now on it works without the internet."), false); ed.subtitles(); } Err(e) => ed.fail(i18n::find(&e)) }) as Then)
         });
     }
     fn subtitles(&mut self) {
@@ -199,7 +199,7 @@ impl Editor {
                 for r in v { match parts.last_mut() { Some(l) if r.0 <= l.1 + 0.05 => l.1 = l.1.max(r.1), _ => parts.push(r) } }
                 // It need not listen where it is quiet.
                 for (a, z) in outtake_sound::listen::silences(&path, stream, -48.0, 1.0, 0.25).unwrap_or_default() { parts = parts.into_iter().flat_map(|(x, y)| if z <= x || a >= y { vec![(x, y)] } else { [(x, a), (z, y)].into_iter().filter(|r| r.1 - r.0 > 0.1).collect() }).collect(); }
-                let heard = match speech::hear(m, &path, stream, &parts, ["vi", "en", "auto"][(o.lang as usize).min(2)], &|x| tell((i as f32 + x) / n), stop) { Ok(v) => v, Err(_) if stop() => return None, Err(e) => return Some(Box::new(move |ed: &mut Editor| ed.say(i18n::find(&e), true)) as Then) };
+                let heard = match speech::hear(m, &path, stream, &parts, ["vi", "en", "auto"][(o.lang as usize).min(2)], &|x| tell((i as f32 + x) / n), stop) { Ok(v) => v, Err(_) if stop() => return None, Err(e) => return Some(Box::new(move |ed: &mut Editor| ed.fail(i18n::find(&e))) as Then) };
                 for c in clips.iter().filter(|c| matches!(c.what, What::Sound { media: a, stream: b } if (a, b) == (media, stream))) {
                     for w in &heard {
                         let mid = from_secs((w.from + w.to) / 2.0);
@@ -230,14 +230,14 @@ impl Editor {
         if let Some(i) = ids.first() { let i = *i; self.sel = vec![i]; let at = self.p().clip(i).map(|c| c.at + c.long / 2); if let Some(t) = at { self.go(t); } }
         self.say(format!("{n} {}", tr("lines written. Click one to correct it.")), false);
     }
-    pub fn adopt(&mut self, f: PathBuf) { self.work("subs", move |tell, _| { tell(0.5); let r = speech::adopt(&f); Some(Box::new(move |ed: &mut Editor| match r { Ok(_) => ed.say(tr("Ready. From now on it works without the internet."), false), Err(e) => ed.say(i18n::find(&e), true) }) as Then) }); }
+    pub fn adopt(&mut self, f: PathBuf) { self.work("subs", move |tell, _| { tell(0.5); let r = speech::adopt(&f); Some(Box::new(move |ed: &mut Editor| match r { Ok(_) => ed.say(tr("Ready. From now on it works without the internet."), false), Err(e) => ed.fail(i18n::find(&e)) }) as Then) }); }
     /// Reads a file of subtitles.
     pub fn read_lines(&mut self, f: &Path) {
-        let s = match std::fs::read(f) { Ok(b) => String::from_utf8_lossy(&b).into_owned(), Err(e) => { self.say(e.to_string(), true); return; } };
+        let s = match std::fs::read(f) { Ok(b) => String::from_utf8_lossy(&b).into_owned(), Err(e) => { self.fail(e.to_string()); return; } };
         let l = speech::read_srt(&s);
         if l.is_empty() { self.say(tr("There are no subtitles in this file"), true); } else { if self.open.is_none() { self.start(1920, 1080); } self.put_lines(l); }
     }
-    pub fn save_lines(&mut self, to: &Path) { match store::write(to, speech::srt(self.p()).as_bytes()) { Ok(()) => { self.say(tr("Subtitles saved"), false); if let Some(t) = self.toasts.last_mut() { t.open = Some(to.into()); } } Err(e) => self.say(e.to_string(), true) } }
+    pub fn save_lines(&mut self, to: &Path) { match store::write(to, speech::srt(self.p()).as_bytes()) { Ok(()) => { self.say(tr("Subtitles saved"), false); if let Some(t) = self.toasts.last_mut() { t.open = Some(to.into()); } } Err(e) => self.fail(e.to_string()) } }
 }
 fn looks_row(ui: &mut Ui, ed: &mut Editor, o: &mut Opts, w: f32) {
     let g = 6.0;

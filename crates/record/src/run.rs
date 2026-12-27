@@ -42,7 +42,7 @@ impl Recorder {
         let hall = Arc::new(Hall { latest: Default::default(), ready: Default::default(), cv: Default::default(), state: Default::default(), wake: Box::new(wake), crop: o.crop });
         let h = hall.clone();
         let tx2 = tx.clone();
-        let join = std::thread::Builder::new().name("recorder".into()).spawn(move || if let Err(e) = work(&o, &h, rx, tx2) { h.say(|s| { s.error.get_or_insert(e); s.on = false; }) }).ok();
+        let join = std::thread::Builder::new().name("recorder".into()).spawn(move || if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&o, &h, rx, tx2))).unwrap_or_else(|_| Err("Something broke inside the recorder".into())) { outtake_core::diary::line(&format!("the recorder ended: {e}")); h.say(|s| { s.error.get_or_insert(e); s.on = false; }) }).ok();
         Recorder { tx, hall, join }
     }
     pub fn tell(&self, d: Do) { let _ = self.tx.send(d); }
@@ -124,7 +124,7 @@ fn work(o: &Order, hall: &Arc<Hall>, rx: mpsc::Receiver<Do>, tx: mpsc::Sender<Do
     log(&format!("{}x{} at {}, {} ({}), {}", ready.w, ready.h, o.fps, maker.name, maker.label, ready.way));
     let (wtx, wrx) = mpsc::sync_channel::<Msg>(2048);
     let (h2, fps, names, folder, again) = (hall.clone(), o.fps as i64, ears.len(), o.folder.clone(), o.again as f64);
-    let writer = std::thread::Builder::new().name("writer".into()).spawn(move || write(h2, wrx, fps, names, again, folder)).map_err(|e| e.to_string())?;
+    let writer = std::thread::Builder::new().name("writer".into()).spawn(move || { let h = h2.clone(); if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(h2, wrx, fps, names, again, folder))).is_err() { h.say(|s| { s.error = Some("Something broke inside the recorder".into()); s.on = false; }); } }).map_err(|e| e.to_string())?;
     let _watch = input(o, tx);
     hall.say(|s| { s.ready = true; s.size = (ready.w, ready.h); s.maker = maker.label.into(); s.way = ready.way.clone(); });
 
@@ -245,7 +245,7 @@ fn film(path: &Path, enc: &VideoOut, outs: &[SoundOut], ears: &[Arc<Ear>]) -> Re
     f.begin().map_err(e)?;
     Ok(f)
 }
-pub(crate) fn log(s: &str) { if std::env::var_os("OUTTAKE_LOG").is_some() { eprintln!("{s}"); } LOG.lock().unwrap().push(s.into()); }
+pub(crate) fn log(s: &str) { outtake_core::diary::line(s); LOG.lock().unwrap().push(s.into()); }
 /// What was tried and why it didn't work, for the page that explains it.
 pub static LOG: Mutex<Vec<String>> = Mutex::new(vec![]);
 

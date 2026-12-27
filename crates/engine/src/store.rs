@@ -90,9 +90,22 @@ pub fn lost() -> Vec<Saved> {
     v
 }
 #[cfg(target_os = "linux")]
-fn alive(pid: u32) -> bool { std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("outtake"))) }
-#[cfg(not(target_os = "linux"))]
-fn alive(_: u32) -> bool { false }
+pub fn alive(pid: u32) -> bool { std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("outtake"))) }
+#[cfg(windows)]
+pub fn alive(pid: u32) -> bool {
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn OpenProcess(a: u32, i: i32, pid: u32) -> isize; fn GetExitCodeProcess(h: isize, c: *mut u32) -> i32; fn CloseHandle(h: isize) -> i32; fn QueryFullProcessImageNameW(h: isize, f: u32, p: *mut u16, n: *mut u32) -> i32; }
+    unsafe {
+        let h = OpenProcess(0x1000, 0, pid);
+        if h == 0 { return false; }
+        let (mut c, mut name, mut n) = (0, [0u16; 512], 512u32);
+        let on = GetExitCodeProcess(h, &mut c) != 0 && c == 259 && QueryFullProcessImageNameW(h, 0, name.as_mut_ptr(), &mut n) != 0 && String::from_utf16_lossy(&name[..n as usize]).to_lowercase().contains("outtake");
+        CloseHandle(h);
+        on
+    }
+}
+#[cfg(not(any(target_os = "linux", windows)))]
+pub fn alive(_: u32) -> bool { false }
 
 /// Free space where a path will be, in bytes.
 #[cfg(target_os = "linux")]

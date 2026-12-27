@@ -373,6 +373,12 @@ Chép
 Copy and paste
 Chép và dán
 
+Copy the details
+Chép chi tiết
+
+Copy the details, to send them to whoever can help
+Chép chi tiết lỗi để gửi cho người sửa
+
 Count
 Số lượng
 
@@ -937,6 +943,9 @@ Phóng to
 Laser
 Laser
 
+Last time the app stopped by itself. The details can be copied and sent to whoever can help.
+Lần trước app tự dừng. Bạn có thể chép chi tiết lỗi để gửi cho người sửa.
+
 Layers
 Lớp
 
@@ -1284,6 +1293,9 @@ Mở phần dựng
 
 Open the example
 Mở video mẫu
+
+Open the folder
+Mở thư mục
 
 Opens the small recorder
 Mở cửa sổ quay
@@ -1768,8 +1780,14 @@ Liền khối
 Somebody speaks here
 Có người nói ở đây
 
+Something broke inside the recorder
+Phần quay bị lỗi bên trong
+
 Something great happened? Save it afterwards.
 Vừa có pha hay? Lưu lại sau cũng kịp.
+
+Something went wrong inside. Your work is still here; save it, and start again if something hangs.
+Có lỗi bên trong app. Phần bạn làm vẫn còn; hãy lưu lại, và mở lại app nếu có gì bị đứng.
 
 Sound
 Âm thanh
@@ -1899,6 +1917,9 @@ Không lưu được khoảnh khắc đó
 
 That window is gone
 Cửa sổ đó không còn nữa
+
+The app keeps a diary of what went wrong. It stays on this computer; copy it when you want to send it to somebody.
+App ghi lại những gì bị lỗi. Nhật ký chỉ nằm trên máy này; bạn chép ra khi muốn gửi cho ai đó.
 
 The camera can't be opened
 Không mở được webcam
@@ -2220,6 +2241,9 @@ Hôm nay mình làm gì?
 
 What happens here?
 Có gì ở đây?
+
+When something goes wrong
+Khi có lỗi
 
 Where recordings go
 Nơi lưu bản quay
