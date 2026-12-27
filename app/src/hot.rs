@@ -4,7 +4,7 @@
 
 pub const ALL: [(&str, &str); 3] = [("toggle", "Record and stop"), ("again", "Save the last moments"), ("mark", "Set a mark")];
 /// How the keys are called, in the order of `ALL`.
-pub fn keys() -> [&'static str; 3] { if cfg!(windows) { ["Alt+F9", "Alt+F10", "Alt+F8"] } else { ["Super+F9", "Super+F10", "Super+F8"] } }
+pub fn keys() -> [&'static str; 3] { if cfg!(windows) { ["Ctrl+Shift+F9", "Ctrl+Shift+F10", "Ctrl+Shift+F8"] } else { ["Super+F9", "Super+F10", "Super+F8"] } }
 
 #[cfg(target_os = "linux")]
 mod gnome {

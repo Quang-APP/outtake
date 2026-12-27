@@ -1,2 +1,1868 @@
+1080 wide, small enough to send from a phone
+Rộng 1080, đủ nhỏ để gửi từ điện thoại
+
+1170 wide, silent, up to 12 seconds
+Rộng 1170, không tiếng, tối đa 12 giây
+
+1920 × 1080, 20 Mbit, what Steam asks for
+1920 × 1080, 20 Mbit, đúng yêu cầu của Steam
+
+A project from your disk
+Một dự án có sẵn trên máy
+
+A screen or one window. Your desktop will ask.
+Cả màn hình hoặc một cửa sổ. Máy sẽ hỏi bạn.
+
+A short trailer with keys, effects and sounds to take apart.
+Một trailer ngắn có sẵn keyframe, hiệu ứng và âm thanh để bạn mở ra xem.
+
+A transition needs two clips that touch
+Chuyển cảnh cần hai clip nằm sát nhau
+
+Across
+Ngang
+
+Add an effect
+Thêm hiệu ứng
+
+Add at the playhead
+Thêm tại đầu phát
+
+Add files
+Thêm tệp
+
+Add key
+Thêm keyframe
+
+Add light
+Cộng sáng
+
+Add text
+Thêm chữ
+
+Adjustment
+Lớp điều chỉnh
+
+Again
+Lặp lại
+
+All
+Tất cả
+
+Alt on an edge
+Alt ở mép clip
+
+Alt while moving
+Alt khi đang kéo
+
+Amount
+Mức độ
+
+Another part of the same film
+Lấy đoạn khác của cùng video
+
+Arrow
+Mũi tên
+
+As good as it gets
+Đẹp nhất có thể
+
+As it was
+Như cũ
+
+As sharp as the project, sound at 384 kbit
+Nét đúng như dự án, tiếng 384 kbit
+
+As the computer has it
+Theo máy
+
+Back to how it was
+Trả về như cũ
+
+Back, stop, on; again for faster
+Lùi, dừng, tới; bấm thêm để nhanh hơn
+
+Background
+Nền
+
+Background colour
+Màu nền
+
+Backwards
+Ngược
+
+Beats a minute
+Nhịp mỗi phút
+
+Behind everything
+Phía sau tất cả
+
+Below
+Dưới
+
+Below, dB
+Dưới mức, dB
+
+Bend
+Uốn hình
+
+Best
+Đẹp nhất
+
+Between letters
+Giữa các chữ
+
+Between lines
+Giữa các dòng
+
+Big head
+Đầu to
+
+Big pixels
+Pixel to
+
+Black and white
+Đen trắng
+
+Blending
+Hòa trộn
+
+Blinds
+Rèm cửa
+
+Block
+Khối đậm
+
+Blocks
+Khối vuông
+
+Blur
+Làm mờ
+
+Blur along a line
+Mờ theo hướng
+
+Blur by movement
+Mờ theo chuyển động
+
+Blur from a point
+Mờ tỏa từ một điểm
+
+Boing
+Boing
+
+Bold with an edge
+Đậm có viền
+
+Bonk
+Cốp
+
+Bottom
+Dưới cùng
+
+Bounce
+Nảy
+
+Box
+Hình hộp
+
+Boxed
+Trong khung
+
+Bring it back
+Khôi phục
+
+Bubble
+Bong bóng thoại
+
+Burn
+Cháy
+
+Burst
+Nổ tia
+
+Camera
+Máy quay
+
+Cancel
+Hủy
+
+Capitals
+Chữ hoa
+
+Censor
+Che mặt
+
+Centre
+Tâm
+
+Change the folder…
+Đổi thư mục…
+
+Change…
+Đổi…
+
+Choose a clip first
+Chọn một clip trước đã
+
+Choose a folder
+Chọn thư mục
+
+Choose something else…
+Chọn cái khác…
+
+Choose the track with the voice and switch on “Somebody speaks here”.
+Chọn lớp có giọng nói rồi bật “Có người nói ở đây”.
+
+Choose what to record
+Chọn thứ muốn quay
+
+Circle
+Hình tròn
+
+Clean edges
+Làm sạch viền
+
+Clean up a voice, or make it a robot.
+Lọc giọng nói cho sạch, hoặc biến thành robot.
+
+Clear voice
+Giọng rõ
+
+Click
+Tách
+
+Click to add it at the playhead, or drag it.
+Bấm để thêm tại đầu phát, hoặc kéo vào.
+
+Click to hear it, drag it where it should be.
+Bấm để nghe thử, kéo vào chỗ bạn muốn.
+
+Click to rename
+Bấm để đổi tên
+
+Clips snap to each other
+Clip tự hít vào nhau
+
+Clock
+Đồng hồ
+
+Clock hand
+Kim đồng hồ
+
+Close
+Đóng
+
+Close the gap
+Khép khoảng trống
+
+Closer and further
+Phóng to, thu nhỏ
+
+Closing circle
+Vòng tròn khép
+
+Coin
+Đồng xu
+
+Colour
+Màu
+
+Colour split
+Tách màu
+
+Comic
+Truyện tranh
+
+Comic dots
+Chấm truyện tranh
+
+Coming in and leaving
+Lúc vào và lúc ra
+
+Contrast
+Tương phản
+
+Copy and paste
+Chép và dán
+
+Count
+Số lượng
+
+Crickets
+Dế kêu
+
+Crop
+Cắt khung
+
+Crop and corners
+Cắt khung và bo góc
+
+Ctrl + wheel
+Ctrl + con lăn
+
+Ctrl closes the gap, Alt moves the cut between two clips
+Ctrl khép khoảng trống, Alt dời vết cắt giữa hai clip
+
+Ctrl makes room for it, Alt makes a copy
+Ctrl chừa chỗ cho clip, Alt tạo bản sao
+
+Ctrl on an edge
+Ctrl ở mép clip
+
+Ctrl while moving
+Ctrl khi đang kéo
+
+Curve
+Đường cong
+
+Cut
+Cắt
+
+Cut at the playhead
+Cắt tại đầu phát
+
+Cut off everything after the playhead
+Bỏ phần sau đầu phát
+
+Cut off everything before the playhead
+Bỏ phần trước đầu phát
+
+Cut off what is before or after
+Bỏ phần trước hoặc phần sau
+
+Cut out
+Tách nền
+
+Cut out by brightness
+Tách theo độ sáng
+
+Cut the bright part
+Bỏ phần sáng
+
+Cutting
+Cắt dựng
+
+Dark
+Tối
+
+Dark corners
+Tối bốn góc
+
+Darken
+Lấy phần tối
+
+Data
+Dữ liệu
+
+Deep boom
+Tiếng bùm trầm
+
+Delay, ms
+Độ trễ, ms
+
+Delete
+Xóa
+
+Delete and close the gap
+Xóa và khép khoảng trống
+
+Delete this track
+Xóa lớp này
+
+Delete track
+Xóa lớp
+
+Difference
+Hiệu số
+
+Dim the rest
+Làm tối phần còn lại
+
+Ding
+Ting
+
+Direction
+Hướng
+
+Discord and other calls
+Discord và cuộc gọi khác
+
+Distance
+Khoảng cách
+
+Don't save
+Không lưu
+
+Done
+Xong
+
+Dots
+Chấm
+
+Down
+Xuống
+
+Drag a video here to begin. You can also drop files straight from your folders.
+Kéo video vào đây để bắt đầu. Bạn cũng có thể thả tệp thẳng từ thư mục.
+
+Drag one onto the place where two clips meet.
+Kéo vào chỗ hai clip gặp nhau.
+
+Drawn
+Nét vẽ
+
+Drop
+Rơi xuống
+
+Drop files here
+Thả tệp vào đây
+
+Drop to add it to your media
+Thả để thêm vào kho
+
+Drop to start a new project with it
+Thả để mở dự án mới với tệp này
+
+Drum roll
+Trống dồn
+
+Duplicate
+Nhân đôi
+
+Dusk
+Hoàng hôn
+
+Echo
+Vang vọng
+
+Edge
+Viền
+
+Edge colour
+Màu viền
+
+Edge, shadow, background
+Viền, bóng, nền
+
+Edit
+Dựng
+
+Effect
+Hiệu ứng
+
+Effects
+Hiệu ứng
+
+Enter them in the desktop's settings
+Ghi vào phím tắt của máy
+
+Even
+Đều
+
+Even loudness
+Cân bằng độ to
+
+Everything larger
+Phóng to giao diện
+
+Explosion
+Nổ
+
+Export
+Xuất video
+
+Export stopped
+Đã dừng xuất
+
+Exposure
+Phơi sáng
+
+Fade
+Mờ dần
+
+Fade in
+Rõ dần
+
+Fade out
+Nhỏ dần
+
+Fall-off
+Độ loang
+
+Falling
+Đang rơi
+
+Few colours
+Ít màu
+
+Files
+Tệp
+
+Fill the picture
+Phủ kín khung
+
+Fill the window
+Phủ kín cửa sổ
+
+Film grain
+Hạt phim
+
+Film title
+Tên phim
+
+Find it…
+Tìm lại…
+
+Fisheye
+Mắt cá
+
+Fit
+Vừa khung
+
+Fit into the picture
+Vừa trong khung
+
+Fixed size
+Cỡ cố định
+
+Flash
+Chớp sáng
+
+Flicker
+Nhấp nháy
+
+Font
+Phông chữ
+
+Fonts of this computer
+Phông có trên máy
+
+For
+Trong
+
+For chats, forums and devlogs
+Cho chat, diễn đàn và devlog
+
+For showing them in the video. Leave it off while you type passwords.
+Để hiện phím trong video. Nhớ tắt khi gõ mật khẩu.
+
+Form
+Hình dạng
+
+Frame rate
+Số khung hình
+
+Freeze this picture
+Đứng hình tại đây
+
+From above
+Từ trên
+
+From below
+Từ dưới
+
+From brightness
+Từ độ sáng
+
+From the left
+Từ trái
+
+From the right
+Từ phải
+
+From, Hz
+Từ, Hz
+
+Full
+Đủ nét
+
+Funny
+Hài
+
+GIF
+GIF
+
+Game
+Game
+
+Game and everything else
+Game và mọi tiếng khác
+
+Game over
+Thua cuộc
+
+Glitch
+Nhiễu glitch
+
+Glow
+Tỏa sáng
+
+Go on
+Tiếp tục
+
+Good
+Đẹp
+
+Good to know
+Nên biết
+
+Graphics
+Đồ họa
+
+Green
+Xanh lá
+
+Green screen
+Phông xanh
+
+Grey
+Xám
+
+Grow
+Lớn dần
+
+Half
+Một nửa
+
+Half steps
+Nửa cung
+
+Hand-held
+Cầm tay rung nhẹ
+
+Handwriting
+Viết tay
+
+Harbour lights
+Đèn bến cảng
+
+Hard pixels
+Giữ pixel sắc
+
+Hard pixels, for pixel art
+Giữ pixel sắc, cho pixel art
+
+Hardly any loss, a large file
+Gần như không mất nét, tệp lớn
+
+Heart
+Trái tim
+
+Heavy slam
+Dập mạnh
+
+Height
+Cao
+
+Hide
+Ẩn
+
+Hide or show the clip
+Ẩn hoặc hiện clip
+
+High
+Cao
+
+High, dB
+Tiếng cao, dB
+
+Highlights
+Vùng sáng
+
+Hit
+Trúng đòn
+
+Holds the picture under the playhead for two seconds
+Giữ hình tại đầu phát trong hai giây
+
+How good it looks
+Độ nét
+
+How the letters move
+Chữ chuyển động
+
+Hue
+Sắc màu
+
+Hurt
+Trúng thương
+
+Hz
+Hz
+
+Ice
+Băng
+
+Impact
+Va chạm
+
+In memory now:
+Đang giữ trong bộ nhớ:
+
+Ink lines
+Nét mực
+
+Instagram, Facebook
+Instagram, Facebook
+
+Into the middle
+Vào giữa
+
+It could not be saved:
+Không lưu được:
+
+Its effects change everything below it
+Hiệu ứng của lớp này áp lên mọi thứ bên dưới
+
+Jelly
+Thạch rung
+
+Jump
+Nhảy ngay
+
+Kaleidoscope
+Kính vạn hoa
+
+Keep the last moments
+Giữ lại khoảnh khắc vừa qua
+
+LUT file
+Tệp LUT
+
+Language
+Ngôn ngữ
+
+Larger
+Phóng to
+
+Laser
+Laser
+
+Layers
+Lớp
+
+Leave a copy behind
+Để lại một bản sao
+
+Left
+Trái
+
+Length
+Độ dài
+
+Length of the transition
+Độ dài chuyển cảnh
+
+Less movement
+Giảm chuyển động
+
+Let it be heard
+Bật tiếng
+
+Let it change over time: set the first key, move on, change the number
+Cho nó thay đổi theo thời gian: đặt keyframe đầu, dời đầu phát, rồi đổi số
+
+Let it go
+Thả ra
+
+Let picture and sound go apart
+Tách hình và tiếng
+
+Letter size
+Cỡ chữ
+
+Letters
+Chữ
+
+Level
+Mức
+
+Light
+Ánh sáng
+
+Light and focus
+Ánh sáng và nét
+
+Light leak
+Vệt nắng
+
+Lighten
+Lấy phần sáng
+
+Line
+Đường thẳng
+
+Lines
+Đường kẻ
+
+Link
+Nối
+
+Link or unlink
+Nối hoặc tách
+
+Lock
+Khóa
+
+Lock: nothing on it can be moved
+Khóa: không dời được gì trên lớp này
+
+Longer than this place takes:
+Dài hơn mức cho phép:
+
+Longest line
+Dòng dài nhất
+
+Look
+Kiểu
+
+Look here
+Nhìn đây
+
+Loud
+To
+
+Loud and broken
+To và rè
+
+Loudness
+Độ to
+
+Loudness here, not in the film
+Độ to khi nghe ở đây, không đổi trong video
+
+Low
+Thấp
+
+Low, dB
+Tiếng trầm, dB
+
+Lower title
+Dòng tên phía dưới
+
+Make room for the clip
+Chừa chỗ cho clip
+
+Mark
+Đánh dấu
+
+Mask
+Mặt nạ
+
+Masks
+Mặt nạ
+
+Media
+Kho
+
+Melt
+Tan chảy
+
+Menu
+Menu
+
+Microphone
+Micro
+
+Middle
+Giữa
+
+Middle, dB
+Tiếng giữa, dB
+
+Minimize
+Thu nhỏ
+
+Mirror
+Gương
+
+Mirrored
+Lật ngang
+
+Mixes as
+Kiểu hòa trộn
+
+Moment saved
+Đã lưu khoảnh khắc
+
+Move
+Di chuyển
+
+Move keys
+Dời keyframe
+
+Move the cut
+Dời vết cắt
+
+Move the cut between two clips
+Dời vết cắt giữa hai clip
+
+Move the mark
+Dời dấu
+
+Movement
+Chuyển động
+
+Muffled
+Bị nghẹt
+
+Multiply
+Nhân
+
+Music
+Nhạc
+
+Mute
+Tắt tiếng
+
+Name
+Tên
+
+Negative
+Âm bản
+
+New project
+Dự án mới
+
+New track
+Lớp mới
+
+New track above
+Thêm lớp ở trên
+
+New track below
+Thêm lớp ở dưới
+
+No camera connected
+Chưa cắm webcam
+
+No sound:
+Không có tiếng:
+
+Noise
+Nhiễu
+
+None
+Không có
+
+Normal
+Bình thường
+
+Not saved when it closed
+Chưa lưu khi app đóng
+
+Not saved yet
+Chưa lưu
+
+Note which keys I press
+Ghi lại phím mình bấm
+
+Nothing by that name
+Không có gì tên như vậy
+
+Old screen
+Màn hình cũ
+
+On Wayland only games that use X11 can be seen this way.
+Trên Wayland chỉ ghi được phím trong game dùng X11.
+
+One moment…
+Chờ chút…
+
+One picture back
+Lùi một khung hình
+
+One picture back or on
+Lùi hoặc tới một khung hình
+
+One picture on
+Tới một khung hình
+
+Only the chosen clips
+Chỉ các clip đang chọn
+
+Only the picture and the timeline
+Chỉ còn hình và timeline
+
+Only the sound
+Chỉ tiếng
+
+Only this one
+Chỉ lớp này
+
+Open
+Mở
+
+Open a .cube file…
+Mở tệp .cube…
+
+Open a LUT
+Mở LUT
+
+Open a project
+Mở dự án
+
+Open middle
+Hở giữa
+
+Open the editor
+Mở phần dựng
+
+Open the example
+Mở video mẫu
+
+Opens the small recorder
+Mở cửa sổ quay
+
+Or set shortcuts in the menu above
+Hoặc đặt phím tắt ở menu phía trên
+
+Other clips lie over that gap, so it stays open
+Có clip khác nằm ngang khoảng trống này nên không khép được
+
+Oval
+Hình bầu dục
+
+Overlay
+Phủ
+
+Palette
+Bảng màu
+
+Past the goal
+Vượt đích
+
+Paste
+Dán
+
+Paste look
+Dán kiểu
+
+Paste only the look
+Chỉ dán kiểu
+
+Pause
+Tạm dừng
+
+Paused
+Đang tạm dừng
+
+Pick a screen or a window there, then press Share
+Chọn màn hình hoặc cửa sổ trong hộp đó rồi bấm Chia sẻ
+
+Pick one from the shelf on the left.
+Chọn một cái ở kệ bên trái.
+
+Picture
+Hình
+
+Picture track
+Lớp hình
+
+Pictures per second
+Khung hình mỗi giây
+
+Pieces
+Mảnh
+
+Pitch
+Cao độ
+
+Pixel run
+Pixel chảy
+
+Pixels
+Pixel
+
+Place of the effect
+Vị trí hiệu ứng
+
+Plain
+Đơn giản
+
+Play
+Phát
+
+Play and pause
+Phát và dừng
+
+Play backwards
+Phát ngược
+
+Pocket console
+Máy chơi game cầm tay
+
+Pop
+Bật ra
+
+Position and size
+Vị trí và kích thước
+
+Power up
+Tăng sức mạnh
+
+Pressed keys
+Phím đã bấm
+
+Projects
+Dự án
+
+Push
+Đẩy
+
+Put the playhead on the clip first
+Đưa đầu phát lên clip trước đã
+
+Quack
+Cạp cạp
+
+Quality
+Chất lượng
+
+Quick swish
+Vút nhanh
+
+Quieter while somebody speaks
+Nhỏ lại khi có người nói
+
+Radio
+Radio
+
+Rainbow
+Cầu vồng
+
+Reach
+Tầm với
+
+Reading files…
+Đang đọc tệp…
+
+Recent
+Gần đây
+
+Record
+Quay
+
+Record and stop
+Quay và dừng
+
+Record scratch
+Xước đĩa
+
+Record something
+Quay một đoạn
+
+Recorder
+Quay màn hình
+
+Recording
+Đang quay
+
+Redo
+Làm lại
+
+Remove
+Bỏ
+
+Remove from the project
+Bỏ khỏi dự án
+
+Remove from this list
+Bỏ khỏi danh sách
+
+Remove key
+Bỏ keyframe
+
+Remove keys
+Bỏ các keyframe
+
+Remove mark
+Bỏ dấu
+
+Remove mask
+Bỏ mặt nạ
+
+Remove media
+Bỏ khỏi kho
+
+Remove noise
+Lọc tạp âm
+
+Remove the key here\nRight click shows its curve
+Bỏ keyframe tại đây\nBấm chuột phải để xem đường cong
+
+Remove transition
+Bỏ chuyển cảnh
+
+Rename
+Đổi tên
+
+Retro and glitch
+Hoài cổ và glitch
+
+Right
+Phải
+
+Right click a number
+Chuột phải vào số
+
+Right!
+Đúng rồi!
+
+Ring
+Vòng tròn rỗng
+
+Riser
+Dâng cao trào
+
+Robot
+Robot
+
+Roll
+Lăn
+
+Room
+Căn phòng
+
+Room around it
+Khoảng đệm
+
+Rooms and echo
+Phòng và vang
+
+Round corners
+Bo góc
+
+Sad trombone
+Kèn buồn
+
+Saturation
+Độ đậm màu
+
 Save
 Lưu
+
+Save it first?
+Lưu lại trước nhé?
+
+Save the film
+Lưu video
+
+Save the last moments
+Lưu khoảnh khắc vừa qua
+
+Save the project
+Lưu dự án
+
+Saved
+Đã lưu
+
+Screen
+Màn hình
+
+Search
+Tìm
+
+Second colour below
+Màu thứ hai ở dưới
+
+Set a key here\nRight click shows its curve
+Đặt keyframe tại đây\nBấm chuột phải để xem đường cong
+
+Set a mark
+Đánh dấu
+
+Set a mark at the playhead
+Đánh dấu tại đầu phát
+
+Settings
+Cài đặt
+
+Shadow
+Bóng
+
+Shadow colour
+Màu bóng
+
+Shadows
+Vùng tối
+
+Shake
+Rung
+
+Shape
+Hình
+
+Shapes
+Hình khối
+
+Sharp part
+Vùng nét
+
+Sharpen
+Làm nét
+
+Sharpness of the preview
+Độ nét khi xem trước
+
+Shift + wheel
+Shift + con lăn
+
+Shiver
+Run
+
+Short video
+Video dọc
+
+Shortcuts
+Phím tắt
+
+Shortcuts inside games
+Phím tắt khi đang chơi
+
+Show
+Hiện
+
+Show all of it
+Hiện toàn bộ
+
+Show or hide
+Hiện hoặc ẩn
+
+Show the folder
+Mở thư mục
+
+Show what is outside
+Lấy phần bên ngoài
+
+Shows the keys that were pressed while recording
+Hiện các phím đã bấm lúc quay
+
+Shrink
+Nhỏ dần
+
+Side
+Phía
+
+Sideways
+Sang ngang
+
+Sign
+Biển hiệu
+
+Signals
+Báo hiệu
+
+Silence the quiet parts
+Tắt chỗ quá nhỏ
+
+Silent
+Không tiếng
+
+Size
+Kích thước
+
+Size of the film
+Khung video
+
+Slam
+Dập xuống
+
+Slide over
+Trượt đè
+
+Slip
+Trượt nội dung
+
+Slow end
+Chậm dần
+
+Slow start
+Nhanh dần
+
+Smaller
+Thu nhỏ
+
+Smaller files
+Tệp nhỏ
+
+Smooth
+Mượt
+
+Snap
+Tách ngón tay
+
+Snapping off
+Đã tắt hít
+
+Snapping on
+Đã bật hít
+
+Snapping on or off
+Bật hoặc tắt hít
+
+Soft
+Mềm
+
+Soft and round
+Tròn mềm
+
+Soft edge
+Mềm viền
+
+Soft light
+Sáng dịu
+
+Soft shadow or glow
+Bóng mềm hoặc hào quang
+
+Softness
+Độ mềm
+
+Solid
+Liền khối
+
+Somebody speaks here
+Có người nói ở đây
+
+Something great happened? Save it afterwards.
+Vừa có pha hay? Lưu lại sau cũng kịp.
+
+Sound
+Âm thanh
+
+Sound effects
+Hiệu ứng âm thanh
+
+Sound track
+Lớp tiếng
+
+Sound while the playhead is pulled
+Phát tiếng khi kéo đầu phát
+
+Sounds
+Âm thanh
+
+Space
+Phím cách
+
+Speed
+Tốc độ
+
+Speed lines
+Vạch tốc độ
+
+Spin
+Xoay
+
+Splat
+Bẹp
+
+Spring
+Lò xo
+
+Square posts
+Bài đăng vuông
+
+Squeaky toy
+Đồ chơi chút chít
+
+Star
+Ngôi sao
+
+Start over at the end
+Hết thì phát lại
+
+Starting…
+Đang bắt đầu…
+
+Steam page clip
+Ảnh động trang Steam
+
+Steam trailer
+Trailer Steam
+
+Step aside while recording
+Tự ẩn khi đang quay
+
+Steps
+Số bậc
+
+Sticker edge
+Viền nhãn dán
+
+Still
+Đứng yên
+
+Stop
+Dừng
+
+Storm warning
+Báo bão
+
+Strength
+Độ mạnh
+
+Style
+Phong cách
+
+Swing
+Đung đưa
+
+Swirl
+Xoáy
+
+Switch on “Keep the last moments” first
+Bật “Giữ lại khoảnh khắc vừa qua” trước đã
+
+Tape stop
+Dừng băng
+
+Tearing
+Xé hình
+
+Ten pictures
+Mười khung hình
+
+Text
+Chữ
+
+That didn't work
+Chưa được
+
+That moment could not be saved
+Không lưu được khoảnh khắc đó
+
+The camera can't be opened
+Không mở được webcam
+
+The disk is almost full
+Ổ đĩa sắp đầy
+
+The disk is full, so the recording was finished
+Ổ đĩa đầy nên đã kết thúc bản quay
+
+The example could not be written to the disk
+Không ghi được video mẫu ra ổ đĩa
+
+The export failed:
+Xuất không được:
+
+The film
+Video
+
+The graphics card reads the videos
+Card đồ họa đọc video
+
+The microphone can't be opened
+Không mở được micro
+
+The microphone is gone
+Micro đã bị ngắt
+
+The recorder could not be started
+Không mở được cửa sổ quay
+
+The sound could not be written
+Không ghi được âm thanh
+
+The whole screen
+Cả màn hình
+
+There is nothing on the timeline yet
+Timeline chưa có gì
+
+These clips are too short for a transition
+Hai clip này quá ngắn để chuyển cảnh
+
+They then stand under Settings, Keyboard, Custom Shortcuts, where you can change them.
+Sau đó chúng nằm trong Cài đặt, Bàn phím, Phím tắt tùy chỉnh. Bạn đổi được ở đó.
+
+They work while this window is open.
+Phím tắt chạy khi cửa sổ này đang mở.
+
+Thin
+Mỏng
+
+This desktop doesn't let apps listen for keys. In its keyboard settings, add the command: outtake signal toggle
+Máy này không cho app nghe phím. Trong cài đặt bàn phím, thêm lệnh: outtake signal toggle
+
+This track is locked
+Lớp này đang khóa
+
+Through a colour
+Qua một màu
+
+Tie the chosen clips together
+Buộc các clip đang chọn lại với nhau
+
+TikTok, Reels, Shorts
+TikTok, Reels, Shorts
+
+TikTok, Shorts, Reels
+TikTok, Shorts, Reels
+
+Tiles
+Lặp ô
+
+Times a second
+Lần mỗi giây
+
+Tint
+Ám màu
+
+To keep
+Phần giữ lại
+
+To the cut before
+Tới vết cắt trước
+
+To the cut before or after
+Tới vết cắt trước hoặc sau
+
+To the next cut
+Tới vết cắt sau
+
+To the start or the end
+Về đầu hoặc cuối
+
+Tone
+Âm sắc
+
+Top
+Trên cùng
+
+Toy town
+Thành phố đồ chơi
+
+Track
+Lớp
+
+Transition
+Chuyển cảnh
+
+Transitions
+Chuyển cảnh
+
+Triangle
+Tam giác
+
+Trim
+Tỉa
+
+Trim and close the gap
+Tỉa và khép khoảng trống
+
+Trim and close up
+Tỉa và khép lại
+
+Turn
+Xoay
+
+Two colours
+Hai màu
+
+Typed
+Gõ máy
+
+Typing
+Gõ phím
+
+Undo
+Hoàn tác
+
+Unlink
+Tách
+
+Unlock
+Mở khóa
+
+Untitled
+Chưa đặt tên
+
+Up
+Lên
+
+Up to, Hz
+Đến, Hz
+
+Use another file…
+Dùng tệp khác…
+
+Vibrance
+Độ tươi màu
+
+Video tape
+Băng video
+
+Video, sound and pictures
+Video, âm thanh và ảnh
+
+Videos, pictures, sounds and SVG drawings
+Video, ảnh, âm thanh và hình vẽ SVG
+
+Visible
+Hiện rõ
+
+Voice
+Giọng nói
+
+Voices keep their height
+Giữ nguyên cao độ giọng
+
+Volume
+Âm lượng
+
+WAV, nothing lost
+WAV, không mất gì
+
+Warmth
+Độ ấm
+
+Watch it
+Xem
+
+Watching
+Xem lại
+
+Wave
+Gợn sóng
+
+What are we making today?
+Hôm nay mình làm gì?
+
+What happens here?
+Có gì ở đây?
+
+Where recordings go
+Nơi lưu bản quay
+
+While it stands
+Trong lúc hiện
+
+Whip
+Vút máy quay
+
+Whoosh
+Vù
+
+Wide like a cinema
+Rộng như rạp phim
+
+Wide video
+Video ngang
+
+Width
+Rộng
+
+Wipe
+Quét
+
+With the mouse
+Với chuột
+
+Wobble
+Lắc lư
+
+Words
+Từng từ
+
+Wrong!
+Sai rồi!
+
+YouTube
+YouTube
+
+YouTube, Steam
+YouTube, Steam
+
+Your computer can't quite keep up. Choose a smaller size or 30 fps next time.
+Máy hơi đuối. Lần sau chọn cỡ nhỏ hơn hoặc 30 fps nhé.
+
+Your desktop is asking
+Máy đang hỏi bạn
+
+Your film appears here
+Video của bạn hiện ở đây
+
+Your game or your screen
+Game hoặc màn hình của bạn
+
+Your own shader
+Shader của bạn
+
+Zoom
+Zoom
+
+Zoom through
+Zoom xuyên qua
+
+Zoom to the beat
+Zoom theo nhịp
+
+about
+khoảng
+
+across
+ngang
+
+also works inside games
+bấm được cả khi đang chơi
+
+clips
+clip
+
+clips chosen
+clip đang chọn
+
+down
+dọc
+
+files are missing. Open Media to find them again.
+tệp bị thiếu. Mở Kho để tìm lại.
+
+free
+còn trống
+
+has changes that are not saved.
+có thay đổi chưa lưu.
+
+is ready
+đã xong
+
+just now
+vừa xong
+
+left
+còn lại
+
+lighter preview
+xem trước nhẹ hơn
+
+marks
+dấu
+
+no graphics card found, everything is painted by the processor
+không thấy card đồ họa, CPU đang vẽ mọi thứ
+
+pictures per second
+khung hình mỗi giây
+
+plays everywhere
+phát được ở mọi nơi
+
+right
+phải
+
+silent
+không tiếng
+
+smaller, needs your graphics card
+nhỏ hơn, cần card đồ họa
+
+smallest, needs a new graphics card
+nhỏ nhất, cần card đồ họa đời mới
+
+sounds
+âm thanh

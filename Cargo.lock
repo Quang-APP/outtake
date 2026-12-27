@@ -1521,6 +1521,8 @@ dependencies = [
  "outtake-engine",
  "outtake-ff",
  "outtake-sound",
+ "windows",
+ "windows-core",
  "x11rb",
 ]
 

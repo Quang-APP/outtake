@@ -98,20 +98,27 @@ fn window(el: &dyn ActiveEventLoop, look: &Look) -> Result<Arc<dyn Window>, Stri
             a = if el.is_wayland() { a.with_platform_attributes(Box::new(winit::platform::wayland::WindowAttributesWayland::default().with_name(brand::ID, ""))) } else { a.with_platform_attributes(Box::new(winit::platform::x11::WindowAttributesX11::default().with_name(brand::ID, brand::ID))) };
         }
         #[cfg(windows)]
-        { use winit::platform::windows::{CornerPreference, WindowAttributesWindows}; a = a.with_platform_attributes(Box::new(WindowAttributesWindows::default().with_undecorated_shadow(true).with_corner_preference(CornerPreference::Round))); }
+        { use winit::platform::windows::{CornerPreference, WindowAttributesWindows}; a = a.with_platform_attributes(Box::new(WindowAttributesWindows::default().with_undecorated_shadow(std::env::var_os("OUTTAKE_FLAT").is_none()).with_corner_preference(CornerPreference::Round))); }
         a = a.with_window_icon(icon());
         Ok(el.create_window(a).map_err(|e| e.to_string())?.into())
 }
 impl App {
     fn new(el: &dyn ActiveEventLoop, start: Instant, look: &Look, make: Make) -> Result<Self, String> {
         let win = window(el, look)?;
-        let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
-        d.backends = if cfg!(windows) { wgpu::Backends::DX12 | wgpu::Backends::VULKAN } else { wgpu::Backends::VULKAN };
-        d.flags = if std::env::var_os("OUTTAKE_VALIDATE").is_some() { wgpu::InstanceFlags::VALIDATION } else { wgpu::InstanceFlags::empty() };
-        let inst = wgpu::Instance::new(d);
-        let surface = inst.create_surface(Handle(win.clone(), el.owned_display_handle())).map_err(|e| e.to_string())?;
-        let pick = |soft| wait(inst.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, force_fallback_adapter: soft, compatible_surface: Some(&surface), ..Default::default() }));
-        let ad = pick(false).or_else(|_| pick(true)).map_err(|e| e.to_string())?;
+        // Vulkan first on Windows too: it is the way that is tried most, and it gets its shaders ready much faster than Direct3D.
+        let open = |backends, soft| -> Result<(wgpu::Instance, wgpu::Surface<'static>, wgpu::Adapter), String> {
+            let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+            d.backends = backends;
+            d.flags = if std::env::var_os("OUTTAKE_VALIDATE").is_some() { wgpu::InstanceFlags::VALIDATION } else { wgpu::InstanceFlags::empty() };
+            let inst = wgpu::Instance::new(d);
+            let surface = inst.create_surface(Handle(win.clone(), el.owned_display_handle())).map_err(|e| e.to_string())?;
+            let ad = wait(inst.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, force_fallback_adapter: soft, compatible_surface: Some(&surface), ..Default::default() })).map_err(|e| e.to_string())?;
+            Ok((inst, surface, ad))
+        };
+        let ways: &[(wgpu::Backends, bool)] = if cfg!(windows) { &[(wgpu::Backends::VULKAN, false), (wgpu::Backends::DX12, false), (wgpu::Backends::DX12, true)] } else { &[(wgpu::Backends::VULKAN, false), (wgpu::Backends::VULKAN, true)] };
+        let mut got = Err("no graphics".to_string());
+        for (b, soft) in ways { got = open(*b, *soft); if got.is_ok() { break; } }
+        let (inst, surface, ad) = got?;
         let (device, queue) = wait(ad.request_device(&gpu::describe(&ad))).map_err(|e| e.to_string())?;
         let gpu = Gpu::on(device, queue, &ad.get_info());
         let cap = surface.get_capabilities(&ad);

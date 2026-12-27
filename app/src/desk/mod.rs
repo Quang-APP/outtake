@@ -100,6 +100,7 @@ fn folder(a: &Ask) -> Option<PathBuf> {
     b.lpszTitle = title.as_ptr();
     b.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     let mut buf = [0u16; 1024];
+    unsafe { windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null(), windows_sys::Win32::System::Com::COINIT_APARTMENTTHREADED as u32); }
     let l = unsafe { SHBrowseForFolderW(&b) };
     if l.is_null() || unsafe { SHGetPathFromIDListW(l, buf.as_mut_ptr()) } == 0 { return None; }
     let n = buf.iter().position(|c| *c == 0).unwrap_or(0);

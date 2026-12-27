@@ -21,6 +21,15 @@ pub fn card(k: Card) -> Result<&'static Buf> {
     let _one = ONE.lock();
     ALL[k as usize].get_or_init(|| unsafe {
         let mut b = std::ptr::null_mut();
+        // A laptop has two cards on Windows; the NVIDIA one writes video best.
+        if k == Card::D3d11 {
+            let mut o = std::ptr::null_mut();
+            sys::av_dict_set(&mut o, c"vendor_id".as_ptr(), c"0x10de".as_ptr(), 0);
+            let r = sys::av_hwdevice_ctx_create(&mut b, k.kind(), std::ptr::null(), o, 0);
+            sys::av_dict_free(&mut o);
+            if r >= 0 { return Ok(Buf(b)); }
+            b = std::ptr::null_mut();
+        }
         ok(sys::av_hwdevice_ctx_create(&mut b, k.kind(), std::ptr::null(), std::ptr::null_mut(), 0))?;
         Ok(Buf(b))
     }).as_ref().map_err(|e| e.clone())
@@ -53,6 +62,10 @@ impl Pool {
             (*f).width = w as i32;
             (*f).height = h as i32;
             (*f).initial_pool_size = count;
+            // The first fields of AVD3D11VAFramesContext: the texture, what it is bound to, other flags. 0x20 lets us draw into it.
+            #[repr(C)]
+            struct Bind { texture: *mut std::ffi::c_void, bind: u32, other: u32 }
+            if k == Card::D3d11 { (*((*f).hwctx as *mut Bind)).bind = 0x20; }
             ok(sys::av_hwframe_ctx_init(b.0))?;
             Ok(Pool { ctx: b })
         }

@@ -223,7 +223,7 @@ fn settings(ui: &mut Ui, ed: &mut Editor, w: f32) {
     note(ui, &format!("{} {}", brand::NAME, brand::VERSION));
     let _ = (Stroke::NONE, StrokeKind::Inside);
 }
-const KEYS: &[(&str, &[(&str, &str)])] = &[
+pub const KEYS: &[(&str, &[(&str, &str)])] = &[
     ("Watching", &[("Space", "Play and pause"), ("J  K  L", "Back, stop, on; again for faster"), ("← →", "One picture back or on"), ("Shift+← →", "Ten pictures"), ("↑ ↓", "To the cut before or after"), ("Home  End", "To the start or the end"), ("F", "Fill the window"), ("Tab", "Only the picture and the timeline")]),
     ("Cutting", &[("S", "Cut at the playhead"), ("Q  W", "Cut off what is before or after"), ("Delete", "Delete"), ("Shift+Delete", "Delete and close the gap"), ("Ctrl+D", "Duplicate"), ("Ctrl+L", "Link or unlink"), ("V", "Hide or show the clip"), ("M", "Set a mark"), ("T", "Add text"), ("N", "Snapping on or off")]),
     ("With the mouse", &[("Ctrl + wheel", "Closer and further"), ("Shift + wheel", "Sideways"), ("Ctrl while moving", "Make room for the clip"), ("Alt while moving", "Leave a copy behind"), ("Alt+Shift", "Another part of the same film"), ("Ctrl on an edge", "Trim and close the gap"), ("Alt on an edge", "Move the cut between two clips"), ("Right click a number", "Back to how it was")]),

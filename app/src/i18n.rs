@@ -25,3 +25,53 @@ pub fn find(s: &str) -> &str {
     static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     MAP.get_or_init(|| table().collect()).get(s).copied().unwrap_or(s)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeSet, HashSet};
+    /// Every word that people can read: those in tr("…"), and the names that other parts hand over.
+    fn words() -> BTreeSet<String> {
+        let mut all = BTreeSet::new();
+        fn walk(d: &std::path::Path, all: &mut BTreeSet<String>) {
+            for e in std::fs::read_dir(d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, all); continue; }
+                if p.ends_with("i18n.rs") || p.extension().is_none_or(|x| x != "rs") { continue; }
+                let s = std::fs::read_to_string(&p).unwrap();
+                for a in s.split("tr(\"").skip(1) {
+                    let mut o = String::new();
+                    let mut c = a.chars();
+                    while let Some(x) = c.next() { match x { '"' => break, '\\' => match c.next() { Some('n') => o.push('\n'), Some(x) => o.push(x), None => {} }, x => o.push(x) } }
+                    all.insert(o);
+                }
+            }
+        }
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        let mut add = |s: &str| if !s.is_empty() { all.insert(s.to_string()); };
+        use outtake_core::{*, fx::*, moves::Move};
+        for l in [EFFECTS, TRANSITIONS, SOUND_EFFECTS] { for d in l { add(d.name); add(d.group); for p in d.params { if !p.name.is_empty() { add(p.name); } if let Kind::Pick(l) = p.kind { for n in l.split('|') { add(n); } } } } }
+        for m in outtake_sound::made::ALL { add(m.name); add(m.group); }
+        for p in outtake_engine::export::PRESETS { add(p.name); add(p.about); }
+        for m in Move::CLIP { add(m.name()); }
+        
+        for b in Blend::ALL { add(b.name()); }
+        for f in Figure::ALL { add(f.name()); }
+        for e in Ease::ALL { add(crate::edit::timeline::ease_name(e)); }
+        for s in crate::edit::bar::SHAPES_OF { add(s.4); }
+        for (g, l) in crate::edit::dialogs::KEYS { add(g); for k in *l { add(k.1); } }
+        for a in crate::hot::ALL { add(a.1); }
+        for s in crate::edit::library::styles() { add(s.0); }
+        for w in ["Left", "Right", "Top", "Bottom", "Box", "Circle", "Half", "Fade in", "Fade out", "Media", "Text", "Shapes", "Effects", "Transitions", "Sounds", "Adjustment", "Its effects change everything below it", "Pressed keys", "Shows the keys that were pressed while recording",
+            "The microphone is gone", "The microphone can't be opened", "The camera can't be opened", "That moment could not be saved", "The disk is full, so the recording was finished", "The disk is almost full"] { add(w); }
+        all
+    }
+    #[test]
+    fn every_word_has_its_vietnamese() {
+        let have: HashSet<&str> = super::table().map(|x| x.0).collect();
+        let miss: Vec<String> = words().into_iter().filter(|w| !have.contains(w.as_str())).collect();
+        if let Some(f) = std::env::var_os("OUTTAKE_MISSING") { std::fs::write(f, miss.iter().map(|m| m.replace('\n', "\\n")).collect::<Vec<_>>().join("\n")).unwrap(); }
+        assert!(miss.is_empty(), "{} words have no Vietnamese: {miss:?}", miss.len());
+    }
+    #[test]
+    fn the_book_is_tidy() { let mut seen = HashSet::new(); for (a, b) in super::table() { assert!(seen.insert(a), "twice: {a}"); assert!(!b.is_empty() && !a.contains('\u{0}')); } }
+}

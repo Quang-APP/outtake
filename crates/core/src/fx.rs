@@ -105,7 +105,7 @@ pub const SOUND_EFFECTS: &[Def] = &[
     d("pitch", "Pitch", "Funny", &[n("Half steps", -12.0, 12.0, 5.0)]),
     d("robot", "Robot", "Funny", &[p("Strength", 0.8), n("Hz", 20.0, 200.0, 55.0)]),
     d("crush", "Loud and broken", "Funny", &[p("Strength", 0.5)]),
-    d("echo", "Echo", "Space", &[n("Delay, ms", 40.0, 900.0, 260.0), p("Again", 0.4), p("Strength", 0.4)]),
-    d("reverb", "Room", "Space", &[p("Size", 0.5), p("Strength", 0.3)]),
+    d("echo", "Echo", "Rooms and echo", &[n("Delay, ms", 40.0, 900.0, 260.0), p("Again", 0.4), p("Strength", 0.4)]),
+    d("reverb", "Room", "Rooms and echo", &[p("Size", 0.5), p("Strength", 0.3)]),
 ];
 pub fn sound_effect(id: &str) -> Option<&'static Def> { SOUND_EFFECTS.iter().find(|d| d.id == id) }
