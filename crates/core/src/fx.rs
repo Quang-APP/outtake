@@ -38,7 +38,7 @@ pub const EFFECTS: &[Def] = &[
     d("rush", "Blur from a point", "Light and focus", &[p("Amount", 0.25), at("Centre"), r(0.5)]),
     d("tilt", "Toy town", "Light and focus", &[n("Blur", 0.0, 60.0, 24.0), p("Middle", 0.5), p("Sharp part", 0.25)]),
     d("sharp", "Sharpen", "Light and focus", &[n("Amount", 0.0, 3.0, 0.8)]),
-    d("glow", "Glow", "Light and focus", &[n("Strength", 0.0, 3.0, 0.9), n("Size", 1.0, 120.0, 36.0), p("From brightness", 0.6)]),
+    d("glow", "Glow", "Light and focus", &[n("Strength", 0.0, 3.0, 0.55), n("Size", 1.0, 120.0, 36.0), p("From brightness", 0.7)]),
     d("vignette", "Dark corners", "Light and focus", &[p("Strength", 0.5), p("Size", 0.55), p("Softness", 0.6)]),
     d("leak", "Light leak", "Light and focus", &[p("Strength", 0.6), n("Speed", 0.0, 3.0, 0.6), c("Colour", 1.0), r(0.45), r(0.2)]),
     d("flash", "Flash", "Light and focus", &[p("Strength", 1.0), n("Times a second", 0.0, 12.0, 0.0), c("Colour", 1.0), r(1.0), r(1.0)]),
