@@ -50,7 +50,7 @@ impl Strips {
     pub fn forget(&mut self, media: Id) { self.lines.lock().unwrap().retain(|k, _| k.0 != media); self.asked.retain(|s| s.media != media); self.fails.remove(&media); }
 }
 /// Everything here can wait for what is being looked at.
-fn slowly() { #[cfg(target_os = "linux")] unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as u32, 12); } }
+pub(crate) fn slowly() { #[cfg(target_os = "linux")] unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as u32, 12); } }
 /// Kept on the disk, since a long recording takes a while to listen to.
 fn shelf(path: &Path, stream: usize) -> (PathBuf, PathBuf) {
     let key = std::fs::metadata(path).map(|m| format!("{}|{stream}|{}|{:?}", path.display(), m.len(), m.modified().ok())).unwrap_or_default();

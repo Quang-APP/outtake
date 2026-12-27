@@ -218,6 +218,7 @@ fn settings(ui: &mut Ui, ed: &mut Editor, w: f32) {
     ui.add_space(6.0);
     title(ui, tr("Graphics"));
     if toggle(ui, &mut ed.set.card, tr("The graphics card reads the videos")).changed() { ed.feed.card = ed.set.card; }
+    toggle(ui, &mut ed.set.light, tr("Light copies of large films, for a smooth preview"));
     note(ui, &format!("{}{}", ed.st.gpu.name, if ed.st.gpu.soft { format!("  ·  {}", tr("no graphics card found, everything is painted by the processor")) } else { String::new() }));
     ui.add_space(6.0);
     note(ui, &format!("{} {}", brand::NAME, brand::VERSION));

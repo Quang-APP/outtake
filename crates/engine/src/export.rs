@@ -1,6 +1,6 @@
 //! Writes a project out as a film. Painting, bringing pictures back from the card and packing them run side by side.
-use crate::{gifs, import};
-use outtake_core::{Fps, Project, SAMPLE, SEC, T, samples, secs};
+use crate::{gifs, import, store};
+use outtake_core::{Fps, Media, MediaKind, Project, SAMPLE, SEC, T, samples, secs};
 use outtake_ff::{Box_, Codec, Film, Raw, Rate, Shape, SoundOut, VideoOut, Voice, sys};
 use outtake_render::{Comp, Feed, Gpu, wgpu};
 use outtake_sound::mix::Mixer;
@@ -58,7 +58,7 @@ pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), St
     let name = o.path.file_name().ok_or("no name")?.to_string_lossy().to_string();
     let tmp = o.path.with_file_name(format!(".{name}.part"));
     if let Some(d) = o.path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    let r = match o.kind { Kind::Film => film(g, p, o, a, z, &tmp, pr), Kind::Gif => gif(g, p, o, a, z, &tmp, pr), Kind::Sound => sound(p, a, z, &tmp, pr), Kind::Picture => still(g, p, o, a, &tmp) };
+    let r = match o.kind { Kind::Film => film(g, p, o, a, z, &tmp, pr, None), Kind::Gif => gif(g, p, o, a, z, &tmp, pr), Kind::Sound => sound(p, a, z, &tmp, pr), Kind::Picture => still(g, p, o, a, &tmp) };
     let r = r.and_then(|()| std::fs::rename(&tmp, &o.path).map_err(|e| e.to_string()));
     if r.is_err() { let _ = std::fs::remove_file(&tmp); }
     r
@@ -76,13 +76,13 @@ impl<'a> Painter<'a> {
 }
 /// One picture on its way back from the card.
 struct Slot { b: wgpu::Buffer, ready: Arc<AtomicBool>, n: i64, at: Option<wgpu::SubmissionIndex> }
-fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progress) -> Result<(), String> {
+fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progress, gop: Option<i32>) -> Result<(), String> {
     let say = |e: outtake_ff::Error| e.0;
     let (w, h) = (o.w & !1, o.h & !1);
     let n = ((z - a) as f64 / SEC as f64 * o.fps.f()).ceil().max(1.0) as i64;
     pr.all.store(n as u64, Relaxed);
     let codec = match o.pack { Pack::H264 => Codec::H264, Pack::Hevc => Codec::Hevc, Pack::Av1 => Codec::Av1 };
-    let shape = Shape { w: w as usize, h: h as usize, fps: (o.fps.n, o.fps.d), rate: if o.mbit > 0.0 { Rate::Bits((o.mbit * 1e6) as i64) } else { Rate::Look(o.look) }, gop: (o.fps.f() / 2.0).round().max(1.0) as i32, live: false };
+    let shape = Shape { w: w as usize, h: h as usize, fps: (o.fps.n, o.fps.d), rate: if o.mbit > 0.0 { Rate::Bits((o.mbit * 1e6) as i64) } else { Rate::Look(o.look) }, gop: gop.unwrap_or((o.fps.f() / 2.0).round().max(1.0) as i32), live: false };
     let (mut v, no) = VideoOut::best(codec, shape).map_err(say)?;
     *pr.maker.lock().unwrap() = v.maker.label.into();
     *pr.refused.lock().unwrap() = no.iter().map(|(m, e)| format!("{}: {e}", m.label)).collect();
@@ -240,10 +240,49 @@ pub fn picture(to: &Path, w: u32, h: u32, rgba: &[u8]) -> Result<(), String> {
     e.set_depth(png::BitDepth::Eight);
     e.write_header().and_then(|mut w| w.write_image_data(rgba)).map_err(|e| e.to_string())
 }
+/// A small copy of a film, quick to jump around in. The preview uses it, a finished film never does.
+pub fn light_path(m: &Media) -> Option<PathBuf> {
+    let d = std::fs::metadata(&m.path).ok()?;
+    let t = d.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some(store::cache().join("light").join(format!("{:016x}.mp4", store::hash(&format!("{} {} {t}", m.path, d.len())))))
+}
+pub fn can_light(m: &Media) -> bool { m.kind == MediaKind::Film && m.turn == 0 && !m.alpha && m.w.min(m.h) > 540 && m.long > 0 }
+/// Whether it is large enough to make one unasked.
+pub fn wants_light(m: &Media) -> bool { can_light(m) && m.long > 20 * SEC && (m.w.min(m.h) > 1440 || m.gop > 3 * SEC) }
+fn light(g: &Arc<Gpu>, m: &Media, to: &Path, pr: &Progress) -> Result<(), String> {
+    let dir = to.parent().ok_or("no name")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    // The oldest go when they take more than 20 GB.
+    let mut all: Vec<(std::time::SystemTime, u64, PathBuf)> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| { let d = e.metadata().ok()?; Some((d.accessed().or(d.modified()).ok()?, d.len(), e.path())) }).collect();
+    all.sort();
+    let mut sum: u64 = all.iter().map(|a| a.1).sum();
+    for (_, n, f) in all { if sum < 20_000_000_000 { break; } if std::fs::remove_file(f).is_ok() { sum -= n; } }
+    let k = 540.0 / m.w.min(m.h) as f64;
+    let fps = m.fps.unwrap_or(Fps::new(60));
+    let (w, h) = (even(m.w as f64 * k), even(m.h as f64 * k));
+    let mut p = Project::new("", w, h, fps);
+    let mut film_ = m.clone();
+    (film_.sounds, film_.take) = (vec![], None);
+    let id = p.add_media(film_);
+    p.add_file(id, 0, None, None);
+    let tmp = to.with_extension("part");
+    let o = Order { kind: Kind::Film, pack: Pack::H264, w, h, fps, mbit: 0.0, look: 24, kbit: 0, range: None, path: to.into() };
+    let r = film(g, &p, &o, 0, p.end(), &tmp, pr, Some((fps.f() / 5.0).round().max(1.0) as i32)).and_then(|()| std::fs::rename(&tmp, to).map_err(|e| e.to_string()));
+    if r.is_err() { let _ = std::fs::remove_file(&tmp); }
+    r
+}
 /// Runs in the background; ask `progress` how far it is.
 pub struct Task { pub progress: Arc<Progress>, pub order: Order, pub begun: Instant, thread: Option<std::thread::JoinHandle<Result<(), String>>> }
 impl Task {
     pub fn start(g: Arc<Gpu>, p: Arc<Project>, order: Order, wake: impl Fn() + Send + 'static) -> Task { let progress = Arc::new(Progress::default()); let (pr, o) = (progress.clone(), order.clone()); Task { progress, order, begun: Instant::now(), thread: std::thread::Builder::new().name("export".into()).spawn(move || { let r = run(&g, &p, &o, &pr); wake(); r }).ok() } }
+    /// Makes the light copy of a film.
+    pub fn light(g: Arc<Gpu>, m: Media, wake: impl Fn() + Send + 'static) -> Option<Task> {
+        let path = light_path(&m)?;
+        let progress = Arc::new(Progress::default());
+        let pr = progress.clone();
+        let order = Order { kind: Kind::Film, pack: Pack::H264, w: 0, h: 0, fps: Fps::new(60), mbit: 0.0, look: 24, kbit: 0, range: None, path: path.clone() };
+        Some(Task { progress, order, begun: Instant::now(), thread: std::thread::Builder::new().name("light".into()).spawn(move || { crate::strips::slowly(); let r = light(&g, &m, &path, &pr); wake(); r }).ok() })
+    }
     pub fn share(&self) -> f32 { self.progress.done.load(Relaxed) as f32 / self.progress.all.load(Relaxed).max(1) as f32 }
     /// Seconds that are left, once that can be said.
     pub fn left(&self) -> Option<f64> { let (k, t) = (self.share() as f64, self.begun.elapsed().as_secs_f64()); (k > 0.02 && t > 1.5).then(|| t / k * (1.0 - k)) }

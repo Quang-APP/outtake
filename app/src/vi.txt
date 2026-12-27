@@ -913,6 +913,9 @@ Light
 Light and focus
 Ánh sáng và nét
 
+Light copies of large films, for a smooth preview
+Tự tạo bản xem nhẹ cho video lớn để xem mượt
+
 Light leak
 Vệt nắng
 
@@ -972,6 +975,9 @@ Tiếng trầm, dB
 
 Lower title
 Dòng tên phía dưới
+
+Make a light copy
+Tạo bản xem nhẹ
 
 Make every line look like this
 Cho mọi dòng giống dòng này
@@ -1311,6 +1317,9 @@ Tăng sức mạnh
 
 Pressed keys
 Phím đã bấm
+
+Preview from the original
+Xem bằng bản gốc
 
 Projects
 Dự án
@@ -1744,6 +1753,9 @@ Still
 Stop
 Dừng
 
+Stop the light copy
+Dừng tạo bản xem nhẹ
+
 Storm warning
 Báo bão
 
@@ -1851,6 +1863,9 @@ Card đồ họa đọc video
 
 The internet can't be reached
 Không vào được mạng
+
+The light copy failed:
+Không tạo được bản xem nhẹ:
 
 The microphone can't be opened
 Không mở được micro

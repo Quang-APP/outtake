@@ -50,7 +50,8 @@ pub struct Editor {
     pub clip_board: Vec<(Id, Clip)>, pub fx_board: Option<Clip>, last: Option<(u64, Instant)>, held: bool, jumped: bool,
     pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
     pub focus_fx: bool, front: bool, /// The shader that is being written: its clip and its effect.
-    pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>,
+    pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>, /// Light copies: being made, and waiting.
+    pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -83,7 +84,7 @@ impl Editor {
         let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
         Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], st,
+            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], st,
         }
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
@@ -341,7 +342,9 @@ impl Editor {
         if let Goal::Mend(id) = g { self.feed.forget(id); self.strips.forget(id); self.tiles.strip.forget(id); }
     }
     /// The notes that belong to recordings.
-    fn takes(&mut self) { let p = self.p().clone(); for m in &p.media { if m.take.is_some() && !self.feed.takes.contains_key(&m.id) && let Some(t) = import::take(m) { self.feed.takes.insert(m.id, Arc::new(t)); } } }
+    fn takes(&mut self) { let p = self.p().clone();
+        for m in &p.media { if m.kind == MediaKind::Film && !self.feed.light.contains_key(&m.id) && let Some(f) = export::light_path(m) { if f.exists() { self.feed.light.insert(m.id, f); } else if self.set.light && export::wants_light(m) && !self.lights.contains(&m.id) { self.lights.push(m.id); } } }
+        for m in &p.media { if m.take.is_some() && !self.feed.takes.contains_key(&m.id) && let Some(t) = import::take(m) { self.feed.takes.insert(m.id, Arc::new(t)); } } }
     pub fn start(&mut self, w: u32, h: u32) { let p = Arc::new(Project::new(tr("Untitled"), w, h, Fps::new(60))); self.begin(p.clone(), None, p); }
     /// The finished example, as a project of its own.
     pub fn sample(&mut self) {
@@ -353,6 +356,9 @@ impl Editor {
         self.sel.clear();
         (self.spot, self.aim) = (Spot::None, None);
         self.keys.clear();
+        if let Some((_, j)) = self.light.take() { j.stop(); }
+        self.lights.clear();
+        self.works.clear();
         let w = self.st.wake.clone();
         self.feed = Feed::new(self.st.gpu.clone(), move || w());
         self.feed.card = self.set.card;
@@ -590,7 +596,21 @@ impl Editor {
         p.rect_stroke(full.shrink(14.0 + 8.0 * (1.0 - k)), 14.0, egui::Stroke::new(2.0, ON.gamma_multiply(k)), egui::StrokeKind::Inside);
         p.text(full.center(), Align2::CENTER_CENTER, if self.open.is_some() { tr("Drop to add it to your media") } else { tr("Drop to start a new project with it") }, bold(20.0), TEXT.gamma_multiply(k));
     }
+    /// One light copy after the other, and none while a film is written.
+    fn lighten(&mut self) {
+        if let Some((id, t)) = &mut self.light && let Some(r) = t.finished() {
+            let (id, path) = (*id, t.order.path.clone());
+            self.light = None;
+            match r { Ok(()) => { self.feed.light.insert(id, path); } Err(e) if e == export::STOPPED => {} Err(e) => self.say(format!("{} {}", tr("The light copy failed:"), i18n::find(&e)), true) }
+        }
+        if self.light.is_none() && self.jobs.is_empty() && !self.lights.is_empty() && self.open.is_some() {
+            let id = self.lights.remove(0);
+            let w = self.st.wake.clone();
+            if let Some(m) = self.p().media(id).cloned() && let Some(t) = export::Task::light(self.st.gpu.clone(), (*m).clone(), move || w()) { self.light = Some((id, t)); }
+        }
+    }
     fn finished(&mut self) {
+        self.lighten();
         let mut out = vec![];
         self.jobs.retain_mut(|j| match j.finished() { None => true, Some(r) => { out.push((r, j.order.path.clone(), j.begun.elapsed())); false } });
         for (r, path, took) in out {

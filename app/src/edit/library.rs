@@ -184,6 +184,16 @@ fn one(ui: &mut Ui, ed: &mut Editor, p: &Arc<Project>, m: &Arc<Media>, w: f32) {
         if let Some(q) = t.resp.hover_pos() && m.kind == MediaKind::Film { ui.painter().vline(q.x, t.r.y_range(), Stroke::new(1.0, ON)); }
     }
     let badge = |s: String, at: Pos2, a: Align2| { let g = ui.painter().layout_no_wrap(s, bold(10.5), Color32::WHITE); let r = a.anchor_size(at, g.size() + vec2(9.0, 4.0)); ui.painter().rect_filled(r, 5.0, Color32::from_black_alpha(165)); ui.painter().galley(r.center() - g.size() * 0.5, g, Color32::WHITE); };
+    // The light copy: a ring while it is made, a feather's weight of a word when it is there.
+    if let Some((id, j)) = &ed.light && *id == m.id {
+        let c = t.r.left_bottom() + vec2(15.0, -15.0);
+        ui.painter().circle_filled(c, 11.0, Color32::from_black_alpha(165));
+        let k = j.share().clamp(0.02, 1.0);
+        let v: Vec<Pos2> = (0..=(28.0 * k) as usize + 1).map(|i| { let a = (i as f32 / 28.0).min(k) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2; c + Vec2::angled(a) * 7.0 }).collect();
+        ui.painter().circle_stroke(c, 7.0, Stroke::new(2.0, Color32::from_white_alpha(50)));
+        ui.painter().add(egui::Shape::line(v, Stroke::new(2.0, ON)));
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
+    }
     if !m.endless() { badge(short(m.long), t.r.max - vec2(5.0, 5.0), Align2::RIGHT_BOTTOM); }
     if gone { ui.painter().rect_filled(t.r, 8.0, Color32::from_black_alpha(170)); WARNING.paint(ui.painter(), t.r.center() - vec2(0.0, 8.0), 20.0, false, WARN); ui.painter().text(t.r.center() + vec2(0.0, 14.0), Align2::CENTER_CENTER, tr("Find it…"), bold(11.5), TEXT); }
     else if p.uses(m.id) > 0 { ui.painter().circle_filled(t.r.left_top() + vec2(11.0, 11.0), 4.0, color.lerp_to_gamma(Color32::WHITE, 0.2)); }
@@ -202,6 +212,11 @@ fn one(ui: &mut Ui, ed: &mut Editor, p: &Arc<Project>, m: &Arc<Media>, w: f32) {
         ui.set_width(210.0);
         if item(ui, Some(PLUS), tr("Add at the playhead"), "").clicked() { add(ed, m.id); ui.close(); }
         if item(ui, Some(FOLDER), tr("Show the folder"), "").clicked() { desk::reveal(Path::new(&m.path)); ui.close(); }
+        if outtake_engine::export::can_light(m) && !gone {
+            if ed.light.as_ref().is_some_and(|l| l.0 == m.id) || ed.lights.contains(&m.id) { if item(ui, Some(X), tr("Stop the light copy"), "").clicked() { ed.lights.retain(|i| *i != m.id); if let Some((_, j)) = ed.light.as_ref().filter(|l| l.0 == m.id) { j.stop(); } ui.close(); } }
+            else if ed.feed.light.contains_key(&m.id) { if item(ui, Some(GAUGE), tr("Preview from the original"), "").clicked() { ed.feed.light.remove(&m.id); if let Some(f) = outtake_engine::export::light_path(m) { let _ = std::fs::remove_file(f); } ui.close(); } }
+            else if item(ui, Some(GAUGE), tr("Make a light copy"), "").clicked() { ed.lights.push(m.id); ui.close(); }
+        }
         if item(ui, Some(SYNC), tr("Use another file…"), "").clicked() { ed.pick(Pick::Media(Goal::Mend(m.id))); ui.close(); }
         if item(ui, Some(TRASH), tr("Remove from the project"), "").clicked() { let id = m.id; ed.change(tr("Remove media"), None, |p| { let ids: Vec<Id> = p.clips().filter(|c| c.what.media() == Some(id)).map(|c| c.id).collect(); p.remove(&ids, false); p.media.retain(|x| x.id != id); }); ui.close(); }
     });
