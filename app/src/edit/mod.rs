@@ -2,6 +2,7 @@
 pub mod bar;
 pub mod code;
 pub mod dialogs;
+pub mod follow;
 pub mod home;
 pub mod inspect;
 pub mod library;
@@ -54,6 +55,8 @@ pub struct Editor {
     pub focus_fx: bool, front: bool, /// The shader that is being written: its clip and its effect.
     pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>, /// Light copies: being made, and waiting.
     pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>, pub mine: Vec<mine::Mine>,
+    /// What waits for a place to follow, the mask whose handles are on the picture (clip and mask), and a mask being drawn.
+    pub follow: Option<follow::Bind>, pub mask: Option<(Id, Id)>, pub pen: Option<follow::Pen>,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -86,7 +89,7 @@ impl Editor {
         let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
         Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
+            follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
         }
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
@@ -115,6 +118,7 @@ impl Editor {
     fn clean(&mut self) {
         let p = self.p().clone();
         self.sel.retain(|i| p.clip(*i).is_some());
+        if self.mask.is_some_and(|m| p.clip(m.0).is_none_or(|c| c.masks.iter().all(|x| x.id != m.1))) { self.mask = None; }
         self.keys.retain(|k| p.clip(k.0).is_some());
         if self.aim.is_some_and(|a| p.clip(a.clip).is_none_or(|c| c.anim(a.prop).is_none())) { self.aim = None; }
         match self.spot { Spot::Cut(c) if p.clip(c).is_none_or(|c| c.cut.is_none()) => self.spot = Spot::None, Spot::Track(t) if p.track(t).is_none() => self.spot = Spot::None, Spot::Mark(m) if m >= p.marks.len() => self.spot = Spot::None, _ => {} }
@@ -369,6 +373,7 @@ impl Editor {
         if let Some((_, j)) = self.light.take() { j.stop(); }
         self.lights.clear();
         self.works.clear();
+        (self.follow, self.mask, self.pen) = (None, None, None);
         let w = self.st.wake.clone();
         self.feed = Feed::new(self.st.gpu.clone(), move || w());
         self.feed.card = self.set.card;
@@ -477,7 +482,7 @@ impl Editor {
                 Key::T if !again => { let x = library::styles()[0].1(); self.add_text(x); }
                 Key::Equals | Key::Plus => self.line.zoom_by(1.4), Key::Minus => self.line.zoom_by(1.0 / 1.4),
                 Key::V if !again => { let ids = self.sel.clone(); self.change(tr("Show or hide"), None, |p| for i in ids { if let Some(c) = p.clip_mut(i) { c.on = !c.on } }) }
-                Key::Escape => { if self.look.full { self.look.full = false } else if self.carry.is_some() { self.carry = None } else if !self.keys.is_empty() { self.keys.clear() } else { self.sel.clear(); self.spot = Spot::None; } }
+                Key::Escape => { if self.look.full { self.look.full = false } else if self.carry.is_some() { self.carry = None } else if self.follow.take().is_some() || self.pen.take().is_some() || self.mask.take().is_some() {} else if !self.keys.is_empty() { self.keys.clear() } else { self.sel.clear(); self.spot = Spot::None; } }
                 _ => {}
             }
         }

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 /// Work that goes on in the background, for one helper.
 pub struct Work { id: &'static str, done: Arc<AtomicU32>, stop: Arc<AtomicBool> }
-impl Work { pub fn id(&self) -> &'static str { self.id } }
+impl Work { pub fn id(&self) -> &'static str { self.id } pub fn part(&self) -> f32 { self.done.load(Relaxed) as f32 / 1000.0 } }
 impl Drop for Work { fn drop(&mut self) { self.stop.store(true, Relaxed); } }
 pub type Then = Box<dyn FnOnce(&mut Editor) + Send>;
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]

@@ -5,11 +5,12 @@ use egui::{Color32, Sense, Stroke, StrokeKind, Ui, Vec2};
 use outtake_core::fx::Kind;
 
 const BAR: f32 = 48.0;
-enum Pull { Move { base: Arc<Project>, from: Pos2 }, Size { base: Arc<Project>, from: Pos2 }, Turn { base: Arc<Project>, from: Pos2 }, Side { base: Arc<Project>, side: usize, from: Pos2 }, Point { base: Arc<Project>, fx: Id, n: u8 }, Pan(Vec2) }
-pub struct View { pub area: Option<Rect>, pic: Rect, pub full: bool, zoom: f32, pan: Vec2, tex: Option<(wgpu::Texture, egui::TextureId)>, last: Option<(usize, T, u32, u32)>, whole: bool, pull: Option<Pull>, guides: Vec<(bool, f32)>, slow: u8, beat: Option<Instant>, pace: f32, moved: Instant }
+enum Pull { Move { base: Arc<Project>, from: Pos2 }, Size { base: Arc<Project>, from: Pos2 }, Turn { base: Arc<Project>, from: Pos2 }, Side { base: Arc<Project>, side: usize, from: Pos2 }, Point { base: Arc<Project>, fx: Id, n: u8 }, /// A part of a mask: 0 to 3 the sides, 4 to 7 the corners, 8 the knob, 9 all of it.
+    Mask { base: Arc<Project>, part: u8, from: Pos2 }, Pan(Vec2) }
+pub struct View { pub area: Option<Rect>, pic: Rect, pub full: bool, zoom: f32, pan: Vec2, tex: Option<(wgpu::Texture, egui::TextureId)>, last: Option<(usize, T, u32, u32)>, whole: bool, pull: Option<Pull>, bare: Option<(usize, Arc<Project>)>, guides: Vec<(bool, f32)>, slow: u8, beat: Option<Instant>, pace: f32, moved: Instant }
 impl View { /// The whole picture in sight again.
     pub fn back(&mut self) { self.zoom = 0.0; self.pan = Vec2::ZERO; } }
-impl Default for View { fn default() -> Self { View { area: None, pic: Rect::NOTHING, full: false, zoom: 0.0, pan: Vec2::ZERO, tex: None, last: None, whole: false, pull: None, guides: vec![], slow: 0, beat: None, pace: 0.0, moved: Instant::now() } } }
+impl Default for View { fn default() -> Self { View { area: None, pic: Rect::NOTHING, full: false, zoom: 0.0, pan: Vec2::ZERO, tex: None, last: None, whole: false, pull: None, bare: None, guides: vec![], slow: 0, beat: None, pace: 0.0, moved: Instant::now() } } }
 
 pub fn show(ui: &mut Ui, ed: &mut Editor, area: Rect, full: bool) {
     let ctx = ui.ctx().clone();
@@ -33,7 +34,14 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, area: Rect, full: bool) {
     let k = ctx.pixels_per_point();
     let pic = Rect::from_min_size(pos2((pic.left() * k).round() / k, (pic.top() * k).round() / k), vec2((size.x * k).round() / k, (size.y * k).round() / k));
     ed.look.pic = pic;
-    paint(ed, &p, pic, k);
+    // While something is chosen to follow or drawn round, a mask doesn't hide it.
+    let open = match (&ed.follow, &ed.pen) { (Some(follow::Bind::Mask(c, _)), _) => Some(*c), (_, Some(n)) => Some(n.clip), _ => None };
+    if let Some(id) = open.filter(|i| p.clip(*i).is_some_and(|c| !c.masks.is_empty())) {
+        let key = Arc::as_ptr(&p) as usize;
+        if ed.look.bare.as_ref().is_none_or(|b| b.0 != key) { let mut q = (*p).clone(); if let Some(c) = q.clip_mut(id) { c.masks.clear(); } ed.look.bare = Some((key, Arc::new(q))); }
+        let q = ed.look.bare.as_ref().unwrap().1.clone();
+        paint(ed, &q, pic, k);
+    } else { ed.look.bare = None; paint(ed, &p, pic, k); }
     let c = ui.painter().with_clip_rect(ed.look.area.unwrap().intersect(ui.clip_rect()));
     if let Some((_, id)) = &ed.look.tex { c.image(*id, pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
     if !full { c.rect_stroke(pic.expand(1.0), 0.0, Stroke::new(1.0, Color32::from_rgb(38, 40, 42)), StrokeKind::Outside); }
@@ -111,6 +119,8 @@ fn handles(ui: &Ui, ed: &mut Editor, c: &egui::Painter, resp: &egui::Response, m
     let now = target(ed);
     let mut grips: Vec<(Pos2, u8)> = vec![];
     let mut points: Vec<(Pos2, Id, u8)> = vec![];
+    if ed.look.pull.is_none() && follow::over(ui, ed, c, resp, pic) { return; }
+    if let Some((on, id)) = ed.mask && let Some(k) = ed.p().clip(on).cloned() && k.at <= ed.t && ed.t < k.end() && let Some(m) = k.masks.iter().find(|m| m.id == id).cloned() { return mask(ui, ed, c, resp, &k, &m); }
     if let Some(k) = &now {
         let z = quad(ed, &p, k);
         let mid = |a: Pos2, b: Pos2| a + (b - a) * 0.5;
@@ -155,7 +165,7 @@ fn handles(ui: &Ui, ed: &mut Editor, c: &egui::Painter, resp: &egui::Response, m
     if resp.double_clicked() { if let Some(id) = hit(ed, q) && matches!(p.clip(id).map(|c| &c.what), Some(What::Text(_))) { ed.focus_text = true; } }
     let Some(pull) = ed.look.pull.take() else { return };
     ed.look.guides.clear();
-    if esc { if let Pull::Move { base, .. } | Pull::Size { base, .. } | Pull::Turn { base, .. } | Pull::Side { base, .. } | Pull::Point { base, .. } = pull { ed.preview((*base).clone()); } return; }
+    if esc { if let Pull::Move { base, .. } | Pull::Size { base, .. } | Pull::Turn { base, .. } | Pull::Side { base, .. } | Pull::Point { base, .. } | Pull::Mask { base, .. } = pull { ed.preview((*base).clone()); } return; }
     let h = pic.height();
     let mut name = "";
     let sel: Vec<Id> = ed.sel.clone();
@@ -185,6 +195,7 @@ fn handles(ui: &Ui, ed: &mut Editor, c: &egui::Painter, resp: &egui::Response, m
             }
             ed.preview(new);
         }
+        Pull::Mask { .. } => {}
         Pull::Size { base, from } => {
             name = tr("Size");
             let Some(k) = base.clip(sel[0]) else { return };
@@ -227,6 +238,80 @@ fn handles(ui: &Ui, ed: &mut Editor, c: &egui::Painter, resp: &egui::Response, m
     if down { ed.look.pull = Some(pull); ctx.request_repaint(); return; }
     ed.look.guides.clear();
     if let Pull::Move { base, .. } | Pull::Size { base, .. } | Pull::Turn { base, .. } | Pull::Side { base, .. } | Pull::Point { base, .. } = pull { ed.settle(name, base); }
+}
+
+/// The handles of a mask, right on the picture.
+fn mask(ui: &Ui, ed: &mut Editor, c: &egui::Painter, resp: &egui::Response, k: &Clip, m: &Mask) {
+    let ctx = ui.ctx();
+    let (q, pressed, down, esc, keys) = ctx.input(|i| (i.pointer.latest_pos(), i.pointer.primary_pressed(), i.pointer.any_down(), i.key_pressed(Key::Escape), i.modifiers));
+    let (pic, l) = (ed.look.pic, ed.t - k.at);
+    let h = pic.height();
+    let s = follow::seat(k, m, l);
+    let rot = egui::emath::Rot2::from_angle(s.angle);
+    let mid = pic.center() + s.mid * h;
+    let to = |v: Vec2| mid + rot * v * h;
+    let hw = s.half;
+    let line = |v: Vec<Pos2>, closed: bool| for (w, col) in [(3.4, Color32::from_black_alpha(110)), (1.7, HEAD)] { let st = Stroke::new(w, col); c.add(if closed { egui::Shape::closed_line(v.clone(), st) } else { egui::Shape::line(v.clone(), st) }); };
+    let half = m.kind == MaskKind::Half;
+    match m.kind {
+        MaskKind::Half => { let far = 4.0; line(vec![to(vec2(-far, 0.0)), to(vec2(far, 0.0))], false); }
+        MaskKind::Oval => line((0..64).map(|i| { let a = i as f32 / 64.0 * std::f32::consts::TAU; to(vec2(a.cos() * hw.x, a.sin() * hw.y)) }).collect(), true),
+        MaskKind::Pen => line(m.points.iter().map(|p| to(vec2(p[0], p[1]) * hw * 2.0)).collect(), true),
+        MaskKind::Box => line([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].iter().map(|(x, y)| to(vec2(x * hw.x, y * hw.y))).collect(), true),
+    }
+    if matches!(m.kind, MaskKind::Oval | MaskKind::Pen) { let v: Vec<Pos2> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)].iter().map(|(x, y)| to(vec2(x * hw.x, y * hw.y))).collect(); c.extend(egui::Shape::dashed_line(&v, Stroke::new(1.0, HEAD.gamma_multiply(0.55)), 4.0, 4.0)); }
+    let up = rot * vec2(0.0, -1.0);
+    let mut knob = if half { mid + up * 34.0 } else { to(vec2(0.0, -hw.y)) + up * 24.0 };
+    if !ed.look.area.is_some_and(|a| a.shrink(8.0).contains(knob)) { knob = if half { mid - up * 34.0 } else { to(vec2(0.0, hw.y)) - up * 24.0 }; }
+    let mut grips: Vec<(Pos2, u8)> = vec![(knob, 8)];
+    if !half {
+        for (i, (x, y)) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)].into_iter().enumerate() { if (if x == 0.0 { hw.x } else { hw.y }) * h > 26.0 { grips.push((to(vec2(x * hw.x, y * hw.y)), i as u8)); } }
+        for (i, (x, y)) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].into_iter().enumerate() { grips.push((to(vec2(x * hw.x, y * hw.y)), 4 + i as u8)); }
+    }
+    let near = q.and_then(|q| grips.iter().filter(|g| g.0.distance(q) < 11.0).min_by(|a, b| a.0.distance(q).total_cmp(&b.0.distance(q))).map(|g| g.1));
+    let shade = Stroke::new(1.0, Color32::from_black_alpha(140));
+    c.line_segment([if half { mid } else if knob.distance(to(vec2(0.0, -hw.y))) < 30.0 { to(vec2(0.0, -hw.y)) } else { to(vec2(0.0, hw.y)) }, knob], Stroke::new(1.4, HEAD));
+    for (g, n) in &grips { let r = if near == Some(*n) && ed.look.pull.is_none() { 6.0 } else { 4.8 }; if *n < 4 || *n == 8 { c.circle(*g, r, HEAD, shade); } else { c.rect(Rect::from_center_size(*g, Vec2::splat(r * 2.0)), 3.0, HEAD, shade, StrokeKind::Outside); } }
+    c.circle(mid, 3.0, HEAD, shade);
+    let Some(q) = q else { return };
+    let v = egui::emath::Rot2::from_angle(-s.angle) * (q - mid) / h;
+    let within = if half { v.y.abs() * h < 14.0 } else { v.x.abs() <= hw.x && v.y.abs() <= hw.y };
+    if resp.hovered() { if near.is_some() { ctx.set_cursor_icon(egui::CursorIcon::PointingHand); } else if within { ctx.set_cursor_icon(egui::CursorIcon::Move); } }
+    if pressed && resp.contains_pointer() && ed.dialog.is_none() {
+        if near.is_some() || within { ed.look.pull = Some(Pull::Mask { base: ed.p().clone(), part: near.unwrap_or(9), from: q }); } else { ed.mask = None; ctx.request_repaint(); }
+    }
+    let Some(Pull::Mask { base, part, from }) = ed.look.pull.take() else { return };
+    if esc { ed.preview((*base).clone()); return; }
+    let mut new = (*base).clone();
+    if let Some(was) = base.clip(k.id) && let Some(w) = was.masks.iter().find(|x| x.id == m.id) && (q - from).length() >= 2.0 {
+        let s = follow::seat(was, w, l);
+        let (rot, back) = (egui::emath::Rot2::from_angle(s.angle), egui::emath::Rot2::from_angle(-s.angle));
+        let mid = pic.center() + s.mid * h;
+        let v = back * (q - mid) / h;
+        if let Some(x) = new.clip_mut(k.id).and_then(|c| c.masks.iter_mut().find(|x| x.id == m.id)) {
+            match part {
+                9 => { let mut d = (q - from) / h; if keys.shift { if d.x.abs() > d.y.abs() { d.y = 0.0 } else { d.x = 0.0 } } let n = s.home(s.mid + d); x.x.set(l, n.x); x.y.set(l, n.y); }
+                8 => { let a = (q - mid).angle() - (from - mid).angle(); let mut t = w.turn.at(l) + (a.to_degrees() + 540.0).rem_euclid(360.0) - 180.0; let near = (t / 45.0).round() * 45.0; if !keys.ctrl && (t - near).abs() < 4.0 { t = near; } x.turn.set(l, (t * 10.0).round() / 10.0); }
+                // A side or a corner; what lies opposite stays where it is, unless Ctrl holds the middle.
+                _ => {
+                    let (sx, sy): (f32, f32) = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)][part as usize];
+                    let mut z = s.half;
+                    let mut at = Vec2::ZERO;
+                    let one = |s: f32, v: f32, half: f32| if s == 0.0 { (half, 0.0) } else if keys.ctrl { ((v * s).max(0.003), 0.0) } else { let n = ((v * s + half) * 0.5).max(0.003); (n, (n - half) * s) };
+                    (z.x, at.x) = one(sx, v.x, s.half.x);
+                    (z.y, at.y) = one(sy, v.y, s.half.y);
+                    if keys.shift && sx != 0.0 && sy != 0.0 { let f = (z.x / s.half.x.max(1e-4)).max(z.y / s.half.y.max(1e-4)); z = s.half * f; if !keys.ctrl { at = vec2((z.x - s.half.x) * sx, (z.y - s.half.y) * sy); } }
+                    let n = s.home(s.mid + rot * at);
+                    let z = s.size(z);
+                    x.x.set(l, n.x); x.y.set(l, n.y);
+                    if sx != 0.0 { x.w.set(l, z.x); }
+                    if sy != 0.0 { x.h.set(l, z.y); }
+                }
+            }
+        }
+    }
+    ed.preview(new);
+    if down { ed.look.pull = Some(Pull::Mask { base, part, from }); ctx.request_repaint(); } else { ed.settle(tr("Mask"), base); }
 }
 
 /// The large button in the middle: the triangle becomes two bars.

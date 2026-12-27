@@ -231,7 +231,7 @@ fn curve(ui: &mut Ui, ed: &mut Editor, c: &Clip, prop: Prop, s: &Spec) {
 fn c_long(_: &[outtake_core::Key], _: usize) -> T { T::MAX / 8 }
 
 pub fn pct(v: f32) -> String { format!("{:.0}%", v * 100.0) }
-fn deg(v: f32) -> String { format!("{:.1}°", v).replace(".0°", "°") }
+fn deg(v: f32) -> String { format!("{:.1}°", (v * 10.0).round() / 10.0 + 0.0).replace(".0°", "°") }
 fn px(v: f32) -> String { format!("{:.0}", v) }
 fn time(v: f32) -> String { format!("{v:.2} s") }
 fn spec<'a>(name: &'a str, from: f32, to: f32, show: &'a dyn Fn(f32) -> String, def: f32) -> Spec<'a> { Spec { name, min: from, max: to, from, to, show, per: 1.0, def } }
@@ -288,6 +288,7 @@ fn place(ui: &mut Ui, ed: &mut Editor, c: &Clip) {
             if let Some(k) = fill(c, &p) && k > 1.01 { if small(ui, FULL, false, tr("Fill the picture")).clicked() { ed.edit(tr("Fill the picture"), c.id, None, |c| { c.place = Place { size: k.into(), see: c.place.see.clone(), round: c.place.round.clone(), ..Default::default() } }); } if small(ui, FIT, false, tr("Fit into the picture")).clicked() { ed.edit(tr("Fit"), c.id, None, |c| { c.place = Place { see: c.place.see.clone(), round: c.place.round.clone(), ..Default::default() } }); } }
             if small(ui, MIRROR, false, tr("Mirror")).clicked() { let l = (ed.t - c.at).clamp(0, c.long); ed.edit(tr("Mirror"), c.id, None, |c| { let v = -c.place.w.at(l); c.place.w = v.into(); }); }
             if small(ui, CROSSHAIR, false, tr("Into the middle")).clicked() { ed.edit(tr("Into the middle"), c.id, None, |c| { c.place.x = 0.0.into(); c.place.y = 0.0.into(); }); }
+            if small(ui, TARGET, ed.follow == Some(follow::Bind::Place(c.id)), tr("Follow something in the film")).clicked() { ed.aim_at(follow::Bind::Place(c.id)); }
             if c.place != Place::default() && small(ui, RESET, false, tr("As it was")).clicked() { ed.edit(tr("As it was"), c.id, None, |c| c.place = Place::default()); }
         });
     });
@@ -439,6 +440,7 @@ fn params(ui: &mut Ui, ed: &mut Editor, c: &Clip, f: &Fx, d: &'static Def) {
                 let y = Prop::Fx(f.id, n as u8 + 1);
                 row(ui, ed, c, prop, &Spec { per: 100.0, ..spec(&format!("{}, {}", tr(x.name), tr("across")), 0.0, 1.0, &pct, 0.5) });
                 row(ui, ed, c, y, &Spec { per: 100.0, ..spec(&format!("{}, {}", tr(x.name), tr("down")), 0.0, 1.0, &pct, 0.5) });
+                if button_w(ui, Some(TARGET), tr("Follow something in the film"), false, Some(W)).clicked() { ed.aim_at(follow::Bind::Point(c.id, f.id, n as u8)); }
             }
             Kind::Rest => {}
         }
@@ -448,7 +450,16 @@ fn masks(ui: &mut Ui, ed: &mut Editor, c: &Clip) {
     section(ui, "masks", tr("Masks"), false, |ui| {
         let mut gone = None;
         for m in &c.masks {
-            ui.horizontal(|ui| { ui.label(egui::RichText::new(match m.kind { MaskKind::Box => tr("Box"), MaskKind::Oval => tr("Circle"), MaskKind::Half => tr("Half"), MaskKind::Pen => tr("Drawn") }).font(bold(12.5))); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| if small(ui, X, false, tr("Remove")).clicked() { gone = Some(m.id) }); });
+            let on = ed.mask == Some((c.id, m.id));
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(match m.kind { MaskKind::Box => tr("Box"), MaskKind::Oval => tr("Circle"), MaskKind::Half => tr("Half"), MaskKind::Pen => tr("Drawn") }).font(bold(12.5)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    if small(ui, X, false, tr("Remove")).clicked() { gone = Some(m.id) }
+                    if small(ui, TARGET, ed.follow == Some(follow::Bind::Mask(c.id, m.id)), tr("Follow something in the film")).clicked() { ed.mask = Some((c.id, m.id)); ed.aim_at(follow::Bind::Mask(c.id, m.id)); }
+                    if small(ui, PENCIL, on, tr("Shape it on the picture")).clicked() { ed.mask = if on { None } else { Some((c.id, m.id)) }; }
+                });
+            });
             let h = |v: f32| pct(v);
             let q = |n: u8| Prop::Mask(m.id, n);
             row(ui, ed, c, q(0), &Spec { per: 100.0, min: -10.0, max: 10.0, ..spec(tr("Across"), -1.0, 1.0, &h, 0.0) });
@@ -461,7 +472,17 @@ fn masks(ui: &mut Ui, ed: &mut Editor, c: &Clip) {
             if toggle(ui, &mut n, tr("Show what is outside")).changed() { ed.edit(tr("Mask"), c.id, None, |c| if let Some(m) = c.masks.iter_mut().find(|m| m.id == id) { m.not = n }); }
         }
         if let Some(id) = gone { ed.edit(tr("Remove mask"), c.id, None, |c| c.masks.retain(|m| m.id != id)); }
-        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; let w = (W - 8.0) / 3.0; for (k, n) in [(MaskKind::Box, "Box"), (MaskKind::Oval, "Circle"), (MaskKind::Half, "Half")] { if button_w(ui, None, tr(n), false, Some(w)).clicked() { let id = c.id; ed.change(tr("Mask"), None, |p| { let n = p.id(); if let Some(c) = p.clip_mut(id) { c.masks.push(Mask { id: n, kind: k, x: 0.0.into(), y: 0.0.into(), w: 0.6.into(), h: 0.6.into(), turn: 0.0.into(), soft: 0.02.into(), round: 0.0.into(), not: false, points: vec![], rides: true }); } }); } } });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let w = (W - 12.0) / 4.0;
+            for (k, n) in [(MaskKind::Box, "Box"), (MaskKind::Oval, "Circle"), (MaskKind::Half, "Half"), (MaskKind::Pen, "Draw")] {
+                if !button_w(ui, None, tr(n), false, Some(w)).clicked() { continue; }
+                let id = c.id;
+                if ed.t < c.at || ed.t >= c.end() { ed.go(c.at); }
+                if k == MaskKind::Pen { ed.mask = None; ed.follow = None; if ed.player.playing() { ed.player.stop(); } ed.pen = Some(follow::Pen { clip: id, line: vec![] }); continue; }
+                ed.mask = ed.change(tr("Mask"), None, |p| { let n = p.id(); let c = p.clip_mut(id)?; c.masks.push(Mask { id: n, kind: k, x: 0.0.into(), y: 0.0.into(), w: 0.6.into(), h: 0.6.into(), turn: 0.0.into(), soft: 0.02.into(), round: 0.0.into(), not: false, points: vec![], rides: true }); Some((id, n)) });
+            }
+        });
     });
 }
 

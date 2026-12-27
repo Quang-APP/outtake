@@ -331,6 +331,21 @@ impl Comp {
     }
     /// What is wrong with somebody's own shader.
     pub fn shader_error(&mut self, code: &str) -> Option<String> { self.own_shader(code); use std::hash::{Hash, Hasher}; let mut h = std::hash::DefaultHasher::new(); code.hash(&mut h); self.own.get(&h.finish()).and_then(|r| r.as_ref().err().cloned()) }
+    /// Several masks: everything that one of them shows is seen, then what is turned round is taken away.
+    fn masks(&mut self, e: &mut wgpu::CommandEncoder, n: &Now, c: &Clip, t: T, from: Tex) -> Tex {
+        let mut l = from;
+        let (away, show): (Vec<&Mask>, Vec<&Mask>) = c.masks.iter().partition(|m| m.not);
+        if let [one] = show[..] { l = self.mask(e, n, c, one, t, l); }
+        else if !show.is_empty() {
+            let mut rest = l.clone();
+            for m in show { let m = Mask { not: true, ..m.clone() }; rest = self.mask(e, n, c, &m, t, rest); }
+            let to = self.sheet(n.w, n.h);
+            self.run(e, "less", Self::u(n, n.w, n.h), &l.v, Some(&rest.v), &to.v, CANVAS, false);
+            l = to;
+        }
+        for m in away { l = self.mask(e, n, c, m, t, l); }
+        l
+    }
     fn mask(&mut self, e: &mut wgpu::CommandEncoder, n: &Now, c: &Clip, m: &Mask, t: T, from: Tex) -> Tex {
         let h = n.h as f32;
         let mut u = Self::u(n, n.w, n.h);
@@ -367,7 +382,7 @@ impl Comp {
     fn finish(&mut self, e: &mut wgpu::CommandEncoder, n: &Now, c: &Clip, t: T, from: Tex, eyes: &mut dyn Eyes) -> Tex {
         let mut l = from;
         for f in &c.fx { if f.on { l = self.effect(e, n, f, t, l, eyes); } }
-        for m in &c.masks { l = self.mask(e, n, c, m, t, l); }
+        l = self.masks(e, n, c, t, l);
         l
     }
     fn blur_of(c: &Clip, t: T) -> f32 { let mut b = 0.0; if let Some((m, d)) = c.enter { b += moves::shift(m, t as f32 / d.max(1) as f32, true).blur; } if let Some((m, d)) = c.leave { b += moves::shift(m, (c.long - t) as f32 / d.max(1) as f32, false).blur; } b }
@@ -454,7 +469,7 @@ impl Comp {
             self.run(e, "adjust", u, &l.v, Some(&base.v), &to.v, CANVAS, false);
             return to;
         }
-        for m in &c.masks { l = self.mask(e, n, c, m, t, l); }
+        l = self.masks(e, n, c, t, l);
         self.over(e, n, l, base, c.blend, see)
     }
     fn cut(&mut self, kind: &str) -> Option<wgpu::RenderPipeline> {

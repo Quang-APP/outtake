@@ -41,6 +41,9 @@ fn over1(b: f32, s: f32) -> f32 { return select(1.0 - 2.0 * (1.0 - b) * (1.0 - s
     return c * k;
 }
 
+// What of a is not in b.
+@fragment fn less(@builtin(position) p: vec4f) -> @location(0) vec4f { let q = at(p); return max(A(q) - B(q), vec4f(0.0)); }
+
 @fragment fn down(@builtin(position) p: vec4f) -> @location(0) vec4f {
     let q = at(p); let o = 0.5 / u.size;
     return (textureSampleLevel(a, lin, q + vec2f(-o.x, -o.y), 0.0) + textureSampleLevel(a, lin, q + vec2f(o.x, -o.y), 0.0) + textureSampleLevel(a, lin, q + vec2f(-o.x, o.y), 0.0) + textureSampleLevel(a, lin, q + o, 0.0)) * 0.25;

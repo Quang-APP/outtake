@@ -64,6 +64,69 @@ pub fn action(path: &Path, from: i64, to: i64, stop: &dyn Fn() -> bool, tell: &d
     }
     Some(out)
 }
+/// Follows one thing through a film, from a moment on: where its middle is, 0 to 1 both ways, for every picture. Ends early when it is lost.
+/// What it looks like is learned on the way, since things turn and the light changes.
+pub fn track(path: &Path, from: i64, to: i64, start: (f32, f32), stop: &dyn Fn() -> bool, tell: &dyn Fn(f32)) -> Option<Vec<(i64, f32, f32)>> {
+    const W: usize = 480;
+    const N: isize = 14;
+    let mut r = Reader::open(path, Want { card: true, fit: None, threads: 0, rgba: false }).or_else(|_| Reader::open(path, Want { card: false, fit: None, threads: 0, rgba: false })).ok()?;
+    let mut look: Vec<f32> = vec![];
+    let (mut x, mut y) = (0.0f32, 0.0f32);
+    let (mut vx, mut vy) = (0.0f32, 0.0f32);
+    let (mut out, mut bad, mut t, mut last) = (vec![], 0, from, i64::MIN);
+    // A piece of the picture around a point, evened out: middle 0, spread 1.
+    let piece = |g: &[f32], w: usize, h: usize, cx: isize, cy: isize| -> Vec<f32> {
+        let mut v: Vec<f32> = Vec::with_capacity(((N * 2 + 1) * (N * 2 + 1)) as usize);
+        for dy in -N..=N { for dx in -N..=N { v.push(g[(cy + dy).clamp(0, h as isize - 1) as usize * w + (cx + dx).clamp(0, w as isize - 1) as usize]); } }
+        let m = v.iter().sum::<f32>() / v.len() as f32;
+        let s = (v.iter().map(|a| (a - m) * (a - m)).sum::<f32>() / v.len() as f32).sqrt().max(1.0);
+        for a in &mut v { *a = (*a - m) / s; }
+        v
+    };
+    while t < to {
+        if stop() { return None; }
+        tell((t - from) as f32 / (to - from).max(1) as f32);
+        let Ok(Some(f)) = r.at_or(t, stop) else { break };
+        t = f.t.max(t) + 15_000;
+        if f.t <= last { continue; }
+        last = f.t;
+        let (w, h, d) = f.raw.small(W, W)?;
+        let g: Vec<f32> = d.chunks_exact(4).map(|p| p[0] as f32 * 0.3 + p[1] as f32 * 0.5 + p[2] as f32 * 0.2).collect();
+        if look.is_empty() { (x, y) = (start.0 * w as f32, start.1 * h as f32); look = piece(&g, w, h, x as isize, y as isize); out.push((f.t, start.0, start.1)); continue; }
+        let score = |cx: isize, cy: isize| { let p = piece(&g, w, h, cx, cy); p.iter().zip(&look).map(|(a, b)| a * b).sum::<f32>() / p.len() as f32 };
+        // Where it was heading, coarsely around that, then finely.
+        let (gx, gy) = ((x + vx).round() as isize, (y + vy).round() as isize);
+        let reach = 12 + bad * 6;
+        let mut best = (-2.0f32, gx, gy);
+        let mut try_ = |cx: isize, cy: isize, best: &mut (f32, isize, isize)| { if cx < 0 || cy < 0 || cx >= w as isize || cy >= h as isize { return; } let far = ((cx - gx).pow(2) + (cy - gy).pow(2)) as f32; let s = score(cx, cy) - far * 0.0002; if s > best.0 { *best = (s, cx, cy); } };
+        for dy in (-reach..=reach).step_by(3) { for dx in (-reach..=reach).step_by(3) { try_(gx + dx, gy + dy, &mut best); } }
+        let (bx, by) = (best.1, best.2);
+        for dy in -2..=2 { for dx in -2..=2 { if dx != 0 || dy != 0 { try_(bx + dx, by + dy, &mut best); } } }
+        if best.0 < 0.55 { bad += 1; if bad > 12 { break; } vx *= 0.8; vy *= 0.8; x = (x + vx).clamp(0.0, w as f32 - 1.0); y = (y + vy).clamp(0.0, h as f32 - 1.0); continue; }
+        bad = 0;
+        // Between two dots, by the slope to either side.
+        let fine = |a: f32, b: f32, c: f32| { let d = a - 2.0 * b + c; if d.abs() < 1e-5 { 0.0 } else { (0.5 * (a - c) / d).clamp(-0.5, 0.5) } };
+        let b = score(best.1, best.2);
+        let nx = best.1 as f32 + fine(score(best.1 - 1, best.2), b, score(best.1 + 1, best.2));
+        let ny = best.2 as f32 + fine(score(best.1, best.2 - 1), b, score(best.1, best.2 + 1));
+        (vx, vy) = (vx * 0.4 + (nx - x) * 0.6, vy * 0.4 + (ny - y) * 0.6);
+        (x, y) = (nx, ny);
+        if b > 0.8 { let p = piece(&g, w, h, best.1, best.2); for (l, p) in look.iter_mut().zip(p) { *l = *l * 0.94 + p * 0.06; } }
+        out.push((f.t, x / w as f32, y / h as f32));
+    }
+    Some(out)
+}
+/// Only the keys that are needed: what lies closer than this to a straight line goes.
+pub fn thin(v: &[(T, f32)], off: f32) -> Vec<(T, f32)> {
+    if v.len() < 3 { return v.to_vec(); }
+    let (a, z) = (v[0], v[v.len() - 1]);
+    let (i, far) = v.iter().enumerate().map(|(i, p)| { let u = (p.0 - a.0) as f32 / (z.0 - a.0).max(1) as f32; (i, (p.1 - (a.1 + (z.1 - a.1) * u)).abs()) }).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    if far <= off { return vec![a, z]; }
+    let mut l = thin(&v[..=i], off);
+    l.pop();
+    l.extend(thin(&v[i..], off));
+    l
+}
 /// Follows it the way a calm person with a camera would: stays where it is while things stay in view, and moves on softly when they leave.
 /// Times count from the start of the clip. `half` is how much is seen to each side.
 pub fn calm(points: &[(T, f32, f32)], half: f32, long: T) -> Vec<(T, f32)> {

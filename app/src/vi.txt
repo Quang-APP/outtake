@@ -301,6 +301,9 @@ Giọng rõ
 Click
 Tách
 
+Click the thing to follow. It is followed from this moment on.
+Bấm vào vật cần bám theo. App bám theo từ thời điểm này trở đi.
+
 Click to add it at the playhead, or drag it.
 Bấm để thêm tại đầu phát, hoặc kéo vào.
 
@@ -511,6 +514,12 @@ Kéo vào chỗ hai clip gặp nhau.
 Drag over what you want. Click or press Enter for the whole screen. Esc to leave.
 Kéo để chọn vùng. Bấm một cái hoặc nhấn Enter để lấy cả màn hình. Esc để thoát.
 
+Draw
+Vẽ
+
+Draw round what should be seen
+Vẽ khoanh phần muốn cho thấy
+
 Drawn
 Nét vẽ
 
@@ -666,6 +675,12 @@ Bám theo
 
 Follow for part 2
 Theo dõi để xem phần 2
+
+Follow something in the film
+Bám theo vật trong phim
+
+Following…
+Đang bám theo…
 
 Font
 Phông chữ
@@ -877,8 +892,17 @@ Bị ngắt giữa chừng
 It could not be saved:
 Không lưu được:
 
+It follows now
+Đã bám theo
+
 It is in the video
 Đã vào video
+
+It was lost at once. Something with clear edges works best.
+Mất dấu ngay từ đầu. Vật có viền rõ thì bám tốt nhất.
+
+It was lost here. You can follow something else from this point on.
+Tới đây thì mất dấu. Bạn có thể bám theo vật khác từ điểm này.
 
 Its effects change everything below it
 Hiệu ứng của lớp này áp lên mọi thứ bên dưới
@@ -1609,6 +1633,9 @@ Rung
 Shape
 Hình
 
+Shape it on the picture
+Chỉnh ngay trên hình
+
 Shapes
 Hình khối
 
@@ -1978,6 +2005,9 @@ Tệp này không có hình cũng không có tiếng
 There is no clear beat in it
 Nhạc này không có nhịp rõ
 
+There is no film at that place to follow
+Chỗ đó không có phim nào để bám theo
+
 There is no message bus here
 Không thấy D-Bus trên máy này
 
@@ -2022,6 +2052,9 @@ Máy chưa có cách quay màn hình (thiếu xdg-desktop-portal)
 
 This drawing can't be read
 Không đọc được hình vẽ này
+
+This film runs backwards. Turn it round, follow, then turn it back.
+Phim này đang chạy ngược. Hãy cho chạy xuôi, bám theo xong rồi đảo lại.
 
 This is not one of the files it can use
 Đây không phải file mà app dùng được
