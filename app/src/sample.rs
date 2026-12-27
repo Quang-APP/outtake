@@ -49,8 +49,8 @@ pub fn make() -> Option<Project> {
     a.fx = vec![fx(&mut p, "outline", &[(0, 9.0.into())]), fx(&mut p, "shadow", &[])];
     p.lay(a, Some(high));
     let mut a = words(&mut p, 5.3, 2.7, Text { s: "so cozy".into(), font: "Baloo".into(), size: 0.17, shadow: 0.05, shadow_color: [0.0, 0.0, 0.0, 0.45], shadow_blur: 0.12, alive: 1, enter: Some((Move::Pop, By::Letter, s(0.6))), ..Default::default() });
-    a.place.x = 0.3.into();
-    a.place.y = (-0.22).into();
+    a.place.x = 0.05.into();
+    a.place.y = (-0.24).into();
     p.lay(a, Some(top));
 
     // The storm.
