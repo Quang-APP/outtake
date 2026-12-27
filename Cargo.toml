@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app"]
+default-members = ["app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+outtake-ff = { path = "crates/ff" }
+outtake-core = { path = "crates/core" }
+outtake-render = { path = "crates/render" }
+outtake-sound = { path = "crates/sound" }
+outtake-record = { path = "crates/record" }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+bytemuck = { version = "1.25", features = ["derive"] }
+glam = { version = "0.30", features = ["bytemuck", "serde"] }
+wgpu = { version = "30.0", default-features = false, features = ["std", "wgsl", "vulkan"] }
+pollster = "0.4"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Quick rebuilds while working on the app: cargo build --profile fast
+[profile.fast]
+inherits = "release"
+opt-level = 2
+lto = "off"
+codegen-units = 16
+incremental = true
+strip = false
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"

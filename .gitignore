@@ -1,0 +1,7 @@
+/target
+/target-win
+/vendor/ffmpeg/linux
+/vendor/ffmpeg/windows
+/vendor/src
+/dist
+*.bin

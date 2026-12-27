@@ -1,0 +1,13 @@
+[package]
+name = "outtake-ff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reading and writing video and sound, through FFmpeg"
+links = "outtake_ffmpeg"
+
+[lints]
+workspace = true
+
+[dependencies]
+libc.workspace = true
