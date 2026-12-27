@@ -48,7 +48,7 @@ impl Editor {
 
     fn cut_pauses(&mut self) {
         let (p, ids, o) = (self.p().clone(), self.voices(), self.set.tools.clone());
-        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), false); return; }
+        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), true); return; }
         self.work("pauses", move |tell, stop| {
             let mut files: Vec<(Id, usize)> = ids.iter().filter_map(|i| match p.clip(*i)?.what { What::Sound { media, stream } => Some((media, stream)), _ => None }).collect();
             files.sort_unstable();
@@ -57,7 +57,7 @@ impl Editor {
             for (n, k) in files.iter().enumerate() { if stop() { return None; } tell(n as f32 / files.len() as f32 + 0.05); let path = PathBuf::from(&p.media(k.0)?.path); all.insert(*k, outtake_sound::listen::silences(&path, k.1, o.below, 0.05, 0.12).unwrap_or_default()); }
             let v = tools::pauses(&p, &ids, from_secs(o.least as f64), &|m, s| all.get(&(m, s)).cloned().unwrap_or_default());
             Some(Box::new(move |ed: &mut Editor| {
-                if v.is_empty() { ed.say(tr("No pause is long enough"), false); return; }
+                if v.is_empty() { ed.say(tr("No pause is long enough"), true); return; }
                 let sum: T = v.iter().map(|x| x.1 - x.0).sum();
                 ed.change(tr("Cut out the pauses"), None, |p| tools::cut_pauses(p, &v));
                 ed.say(format!("{} {}, {:.0} s {}", v.len(), tr("pauses cut"), secs(sum), tr("shorter")), false);
@@ -91,8 +91,8 @@ impl Editor {
         });
     }
     fn zoom_clicks(&mut self) {
-        let Some(c) = self.film() else { self.say(tr("Choose a recording first"), false); return };
-        let Some(t) = c.what.media().and_then(|m| self.feed.takes.get(&m)).cloned() else { self.say(tr("Only recordings made with this app know where you clicked"), false); return };
+        let Some(c) = self.film() else { self.say(tr("Choose a recording first"), true); return };
+        let Some(t) = c.what.media().and_then(|m| self.feed.takes.get(&m)).cloned() else { self.say(tr("Only recordings made with this app know where you clicked"), true); return };
         let (a, z) = (us(c.from), us(c.from + c.span()));
         let clicks: Vec<(T, f32, f32)> = t.clicks.iter().filter(|k| k.0 >= a && k.0 < z).map(|k| { let (x, y) = if k.2 > 0.0 || k.3 > 0.0 { (k.2, k.3) } else { t.at(k.0).unwrap_or((0.5, 0.5)) }; (tools::when(&c, from_us(k.0)), x, y) }).collect();
         let k = self.set.tools.zoom;
@@ -104,7 +104,7 @@ impl Editor {
         let p = self.p().clone();
         // The chosen sound, or the longest one that nobody speaks in.
         let c = self.sel.iter().filter_map(|i| p.clip(*i)).find(|c| c.is_sound()).or_else(|| p.sounds.iter().filter(|t| !t.speech).flat_map(|t| &t.clips).max_by_key(|c| c.long)).cloned();
-        let Some(c) = c else { self.say(tr("Put some music on the timeline first"), false); return };
+        let Some(c) = c else { self.say(tr("Put some music on the timeline first"), true); return };
         let What::Sound { media, stream } = c.what else { return };
         let Some(path) = p.media(media).map(|m| PathBuf::from(&m.path)) else { return };
         let o = self.set.tools.clone();
@@ -113,7 +113,7 @@ impl Editor {
             tell(0.3);
             let r = outtake_sound::listen::beats(&path, stream);
             Some(Box::new(move |ed: &mut Editor| {
-                let Some((bpm, v)) = r else { ed.say(tr("There is no clear beat in it"), false); return };
+                let Some((bpm, v)) = r else { ed.say(tr("There is no clear beat in it"), true); return };
                 let v: Vec<T> = v.into_iter().step_by(o.every.max(1) as usize).map(from_secs).filter(|t| *t >= c.from && *t < c.from + c.span()).map(|t| ed.p().fps.snap(c.at + tools::when(&c, t))).collect();
                 ed.change(tr("Marks on the beat"), None, |p| {
                     for t in &v { if !p.marks.iter().any(|m| m.t == *t) { p.marks.push(Mark { t: *t, name: String::new(), color: 6 }); } }
@@ -127,7 +127,7 @@ impl Editor {
     fn big_moment(&mut self) {
         let p = self.p().clone();
         let c = self.pictures().into_iter().find(|c| c.at <= self.t && c.end() > self.t).or_else(|| p.pictures.iter().find_map(|t| t.at(self.t).map(|i| t.clips[i].clone())));
-        let Some(c) = c else { self.say(tr("Put the playhead on the clip first"), false); return };
+        let Some(c) = c else { self.say(tr("Put the playhead on the clip first"), true); return };
         let t = self.t;
         let sound = library::made_file("impact").and_then(|f| import::look(&f).ok());
         self.change(tr("A big moment"), None, |p| { tools::punch(p, c.id, t - c.at); if let Some(m) = sound { let m = p.add_media(m); p.add_file(m, t, None, None); } });
@@ -136,22 +136,23 @@ impl Editor {
     fn compare(&mut self) {
         let mut v = self.pictures();
         v.sort_by_key(|c| c.at);
-        if v.len() != 2 { self.say(tr("Choose two clips: how it was, and how it is now"), false); return; }
+        if v.len() != 2 { self.say(tr("Choose two clips: how it was, and how it is now"), true); return; }
         let id = self.change(tr("Before and after"), None, |p| tools::compare(p, v[0].id, v[1].id, [tr("Before"), tr("After")]));
         self.sel = id.into_iter().collect();
         self.go(v[0].at);
     }
     fn timelapse(&mut self) {
-        let Some(c) = self.film() else { self.say(tr("Choose a clip first"), false); return };
+        let Some(c) = self.film() else { self.say(tr("Choose a clip first"), true); return };
         let want = self.set.tools.length;
-        let rate = (secs(c.span()) as f32 / want).max(1.0);
+        let rate = secs(c.span()) as f32 / want;
+        if rate < 1.05 { self.say(tr("This clip is not longer than that"), true); return; }
         self.change(tr("Timelapse"), None, |p| { let other: Vec<Id> = p.tied(&[c.id]).into_iter().filter(|i| p.clip(*i).is_some_and(|c| c.is_sound())).collect(); p.remove(&other, false); p.pace(&[c.id], rate); });
         self.sel = vec![c.id];
-        self.say(format!("{} {rate:.0}×", tr("Speed")), false);
+        self.say(format!("{} {}×", tr("Speed"), if rate < 10.0 { (rate * 10.0).round() / 10.0 } else { rate.round() }), false);
     }
     fn good_voice(&mut self) {
         let ids = self.voices();
-        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), false); return; }
+        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), true); return; }
         self.change(tr("A good voice"), None, |p| {
             for id in &ids { for (k, v) in [("denoise", 0.8), ("voice", 0.6), ("level", 0.6)] { let n = p.id(); if let Some(c) = p.clip_mut(*id) && !c.tone.fx.iter().any(|f| f.kind == k) { let mut f = Fx::new(n, k); f.p[0] = v.into(); c.tone.fx.push(f); } } }
             let speech: Vec<Id> = p.sounds.iter().filter(|t| t.clips.iter().any(|c| ids.contains(&c.id))).map(|t| t.id).collect();
@@ -184,7 +185,7 @@ impl Editor {
     }
     fn subtitles(&mut self) {
         let (p, ids, o, m) = (self.p().clone(), self.voices(), self.set.tools.clone(), self.model());
-        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), false); return; }
+        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), true); return; }
         self.work("subs", move |tell, stop| {
             // Every file once, however often it was cut.
             let mut files: Vec<(Id, usize, Vec<(f64, f64)>)> = vec![];
@@ -214,7 +215,7 @@ impl Editor {
         });
     }
     fn write_down(&mut self, words: Vec<(String, T, T, bool)>) {
-        if words.is_empty() { self.say(tr("No words were heard"), false); return; }
+        if words.is_empty() { self.say(tr("No words were heard"), true); return; }
         let o = self.set.tools.clone();
         let tall = self.p().h > self.p().w;
         let lines = speech::lines(&words, if tall { 20 } else if o.look == 3 { 42 } else { 30 }, match o.per { 1 => 3, 2 => 1, _ => 0 });
@@ -327,6 +328,8 @@ pub fn show(ui: &mut Ui, ed: &mut Editor) {
                 ui.allocate_space(vec2(w, high * k - 4.0));
             }
             let all = Rect::from_min_max(top, pos2(top.x + w, ui.cursor().min.y - 6.0 + 2.0));
+            // What has just been opened is pulled into sight.
+            if open == Some(id) && k < 1.0 { ui.scroll_to_rect(all, None); }
             ui.painter().set(base, egui::Shape::Vec(vec![egui::Shape::rect_filled(all, 11.0, RAISED.gamma_multiply(0.55 + 0.35 * h.max(k))), egui::Shape::rect_stroke(all, 11.0, Stroke::new(1.0, LINE.lerp_to_gamma(HOVER, k)), StrokeKind::Inside)]));
         }
         ui.add_space(12.0);

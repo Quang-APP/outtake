@@ -326,7 +326,7 @@ impl Editor {
                 News::Worked(id, then) => { self.works.retain(|w| w.id() != id); if let Some(f) = then && self.open.is_some() { f(self); } }
                 News::Read => self.busy = self.busy.saturating_sub(1),
                 News::Found(Err((f, e)), _) => self.fail(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e))),
-                News::Found(Ok(f), g) => { if self.open.is_some() { self.arrived(f, g); } }
+                News::Found(Ok(f), g) => { if self.open.is_some() { let first = self.p().end() == 0; self.arrived(f, g); if first && self.p().end() > 0 { self.line.fit = true; } } }
                 News::Picked(what, v) => {
                     self.picking = false;
                     let Some(first) = v.first().cloned() else { continue };

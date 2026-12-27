@@ -49,6 +49,8 @@ impl Recorder {
     pub fn state(&self) -> State { self.hall.state.lock().unwrap().clone() }
     /// Takes the finished files out of the state, so that each is told only once.
     pub fn take_done(&self) -> Vec<Done> { std::mem::take(&mut self.hall.state.lock().unwrap().done) }
+    /// Ends everything and hands over what was still being written.
+    pub fn close(mut self) -> Vec<Done> { self.tell(Do::Quit); if let Some(j) = self.join.take() { let _ = j.join(); } self.take_done() }
     pub fn take_token(&self) -> Option<String> { self.hall.state.lock().unwrap().token.take() }
     pub fn take_word(&self) -> Option<&'static str> { self.hall.state.lock().unwrap().word.take() }
     /// The newest picture, for a look at what is recorded. Only when it lies in memory.
@@ -305,6 +307,8 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
             Some(Msg::Reset) => { ring.clear(); size = 0; notes.clear(); heard.fill(0); }
             Some(Msg::Open { film, path, at, again: true, .. }) => { wait.push((film, path, at)); }
             Some(Msg::Open { film, path, at, again: false, size: s }) => {
+                log("a take begins");
+                warned = false;
                 match std::fs::File::create(path.with_extension("notes")) {
                     Ok(f) => { let mut t = Take { film, path, from: at, gaps: vec![], hold: None, end: None, notes: std::io::BufWriter::new(f), waves: (0..sounds).map(|_| Wave::default()).collect(), reach: vec![0; sounds], begun: false }; let _ = t.notes.write_all(Note::Size(s.0 as u32, s.1 as u32).line().as_bytes()); take = Some(t); }
                     Err(e) => hall.say(|s| { s.error = Some(e.to_string()); s.on = false; }),
@@ -322,7 +326,15 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
                 if let Some(at) = at && (t.begun || s > 0 || p.key()) {
                     if s == 0 { t.begun = true; } else { t.reach[s - 1] = p.pts(); t.waves[s - 1].v.push(p.peak()); }
                     let by = p.pts() - at;
-                    if let Err(e) = t.film.write(s, p.earlier(by)) { let e = e.0; take = None; hall.say(|s| { s.error = Some(e); s.on = false; }); }
+                    if let Err(e) = t.film.write(s, p.earlier(by)) {
+                        // What was written until now can still be used.
+                        let (e, mut t) = (e.0, take.take().unwrap());
+                        log(&format!("writing stopped: {e}"));
+                        let _ = t.notes.flush();
+                        let _ = t.film.finish();
+                        let d = Done { path: t.path.clone(), moment: false, waves: vec![] };
+                        hall.say(|s| { if t.begun { s.done.push(d); } s.error = Some(e); s.on = false; });
+                    }
                 } else if s > 0 { t.reach[s - 1] = p.pts(); }
             }
             if again > 0.0 {
@@ -352,6 +364,7 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
             let _ = t.notes.flush();
             let begun = t.begun;
             let r = t.film.finish();
+            log(&format!("the take ends: {}", r.as_ref().map_or_else(|e| e.0.clone(), |_| "all written".into())));
             if begun { let d = Done { path: t.path.clone(), moment: false, waves: t.waves.into_iter().map(|w| w.v).collect() }; hall.say(|s| { s.done.push(d); if let Err(e) = r { s.error = Some(e.0); } }); } else { for e in ["mkv", "notes"] { let _ = std::fs::remove_file(t.path.with_extension(e)); } }
         }
         if told.elapsed().as_millis() > 250 {

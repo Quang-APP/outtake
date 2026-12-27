@@ -115,10 +115,13 @@ impl Rec {
         self.state = r.state();
         if let Some(t) = r.take_token() && self.wish.token.as_ref() != Some(&t) { self.wish.token = Some(t.clone()); if let Some(x) = &mut self.run { x.1.token = Some(t); } }
         let Some((r, _)) = &self.run else { return };
-        let (done, word) = (r.take_done(), r.take_word());
+        let (mut done, word) = (r.take_done(), r.take_word());
         if let Some(w) = word { self.say(tr(w)); }
         if let Some(e) = self.state.error.clone() {
             self.go = false;
+            outtake_core::diary::line(&format!("the recorder says: {e}"));
+            // A take that was running is finished first, so that it can be used.
+            if was && let Some((r, _)) = self.run.take() { done.extend(r.close()); }
             // A closed question is no trouble. A window that was picked last time may be gone: then the desktop asks again.
             if e == "no" { self.run = None; self.asked = false; } else { self.error = Some(e); if !was { self.wish.token = None; } self.run = None; self.front = true; }
             self.state = State::default();

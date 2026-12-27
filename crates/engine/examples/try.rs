@@ -15,7 +15,9 @@ fn main() {
         let what = format!("{:?} {}x{} turn {} {} {:.2}s sounds {}", m.kind, m.w, m.h, m.turn, m.fps.map_or("-".into(), |f| format!("{:.3}", f.f())), m.long as f64 / SEC as f64, m.sounds.len());
         let mut p = Project::new("", 640, 360, Fps::new(60));
         let id = p.add_media(m);
-        p.add_file(id, 0, None, None);
+        let ids = p.add_file(id, 0, None, None);
+        // OUTTAKE_TRY=back, or a speed.
+        match std::env::var("OUTTAKE_TRY").as_deref() { Ok("back") => for i in &ids { if let Some(c) = p.clip_mut(*i) { c.back = true; } }, Ok(k) => { let k: f32 = k.parse().unwrap(); p.pace(&p.tied(&ids), k); } _ => {} }
         let only = p.pictures.iter().all(|t| t.clips.is_empty());
         let o = Order { kind: if only { Kind::Sound } else { Kind::Film }, pack: Pack::H264, w: 640, h: 360, fps: Fps::new(60), mbit: 0.0, look: 20, kbit: 192, range: None, path: out.join(format!("{name}.{}", if only { "m4a" } else { "mp4" })) };
         let end = p.end() as f64 / SEC as f64;

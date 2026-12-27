@@ -2059,6 +2059,9 @@ Mỏng
 This camera speaks a language I don't know
 Chưa đọc được loại webcam này
 
+This clip is not longer than that
+Clip này vốn đã không dài hơn thế
+
 This desktop doesn't let apps listen for keys. In its keyboard settings, add the command: outtake signal toggle
 Máy này không cho app nghe phím. Trong cài đặt bàn phím, thêm lệnh: outtake signal toggle
 
