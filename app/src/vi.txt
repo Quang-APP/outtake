@@ -637,6 +637,9 @@ Chiến đấu
 Files
 Tệp
 
+Files that are missing, shown under Media:
+Số file bị thiếu, xem trong mục Media:
+
 Fill the picture
 Phủ kín khung
 
@@ -1912,6 +1915,9 @@ Chữ
 That didn't work
 Chưa được
 
+That file is used in this project. Choose another name.
+File đó đang được dùng trong dự án này. Hãy chọn tên khác.
+
 That moment could not be saved
 Không lưu được khoảnh khắc đó
 
@@ -1932,6 +1938,9 @@ Webcam đang được app khác dùng
 
 The clipboard is busy
 Bộ nhớ tạm đang bận
+
+The computer's sound can't be recorded
+Không thu được tiếng của máy
 
 The desktop didn't open the door to PipeWire
 Máy không mở được PipeWire
@@ -1954,8 +1963,14 @@ Máy đã từ chối
 The disk is almost full
 Ổ đĩa sắp đầy
 
+The disk is full
+Ổ đĩa đã đầy
+
 The disk is full, so the recording was finished
 Ổ đĩa đầy nên đã kết thúc bản quay
+
+The disk is full. What was recorded until then is saved.
+Ổ đĩa đã đầy. Phần quay được tới lúc đó vẫn được lưu.
 
 The download arrived damaged. Try again.
 File tải về bị hỏng. Bạn thử lại nhé.
@@ -2346,6 +2361,9 @@ Game hoặc màn hình của bạn
 
 Your own shader
 Shader của bạn
+
+Your unsaved work can't be kept safe right now: the disk is full or can't be written.
+App chưa giữ được phần bạn chưa lưu: ổ đĩa đầy hoặc không ghi được.
 
 Zoom
 Zoom

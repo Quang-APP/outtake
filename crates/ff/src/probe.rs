@@ -91,6 +91,23 @@ pub fn probe(p: &Path) -> Result<Probe> {
     }
 }
 
+/// How long a film without an end really is, in microseconds: everything in it is looked at once.
+pub fn measure(p: &Path) -> i64 {
+    let Ok(i) = Input::open(p) else { return 0 };
+    unsafe {
+        let start = i.start();
+        let q = sys::av_packet_alloc();
+        let mut end = 0;
+        let list: Vec<_> = i.streams().iter().map(|s| (**s).time_base).collect();
+        while sys::av_read_frame(i.0, q) >= 0 {
+            if (*q).pts != NONE && let Some(tb) = list.get((*q).stream_index as usize) { end = end.max(us((*q).pts + (*q).duration.max(0), *tb) - start); }
+            sys::av_packet_unref(q);
+        }
+        let mut q = q;
+        sys::av_packet_free(&mut q);
+        end
+    }
+}
 /// Whether a Matroska file ends before the place it says it ends at.
 pub fn cut_off(p: &Path) -> bool {
     use std::io::Read;

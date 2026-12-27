@@ -20,11 +20,13 @@ pub fn look(path: &Path) -> Result<Media, String> {
     }
     let p = outtake_ff::probe(path).map_err(|e| e.0)?;
     let sounds: Vec<Voice> = p.sound.iter().map(|s| Voice { stream: s.stream, name: s.name.clone() }).collect();
-    let long = from_us(p.long);
+    // Cut off, and no room for a whole copy: then its length has to be found out.
+    let us = if p.long <= 0 && !p.picture.as_ref().is_some_and(|i| i.still) { outtake_ff::measure(path) } else { p.long };
+    let long = from_us(us);
     match p.picture {
         Some(i) if !i.still => {
             let notes = path.with_extension("notes");
-            Ok(Media { long: from_us(i.long.max(1)).max(SEC / 60), w: i.w as u32, h: i.h as u32, turn: i.turn, fps: Some(rate(i.fps)), alpha: i.alpha, gop: from_us(i.gop), codec: i.codec, sounds, take: notes.exists().then(|| notes.to_string_lossy().into()), ..blank(MediaKind::Film) })
+            Ok(Media { long: from_us(if p.long <= 0 { us } else { i.long }.max(1)).max(SEC / 60), w: i.w as u32, h: i.h as u32, turn: i.turn, fps: Some(rate(i.fps)), alpha: i.alpha, gop: from_us(i.gop), codec: i.codec, sounds, take: notes.exists().then(|| notes.to_string_lossy().into()), ..blank(MediaKind::Film) })
         }
         Some(i) if sounds.is_empty() => Ok(Media { w: i.w as u32, h: i.h as u32, turn: i.turn, alpha: i.alpha, codec: i.codec, ..blank(MediaKind::Image) }),
         _ if !sounds.is_empty() => Ok(Media { long, codec: p.sound[0].codec.clone(), sounds, ..blank(MediaKind::Sound) }),

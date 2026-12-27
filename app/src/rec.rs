@@ -123,13 +123,13 @@ impl Rec {
             // A take that was running is finished first, so that it can be used.
             if was && let Some((r, _)) = self.run.take() { done.extend(r.close()); }
             // A closed question is no trouble. A window that was picked last time may be gone: then the desktop asks again.
-            if e == "no" { self.run = None; self.asked = false; } else { self.error = Some(e); if !was { self.wish.token = None; } self.run = None; self.front = true; }
+            if e == "no" { self.run = None; self.asked = false; } else { self.error = Some(if store::full(&e) { "The disk is full. What was recorded until then is saved.".into() } else { e }); if !was { self.wish.token = None; } self.run = None; self.front = true; }
             self.state = State::default();
         }
         for d in done {
             for (i, w) in d.waves.iter().enumerate() { strips::keep_outline(&d.path, i + 1, w); }
             let size = std::fs::metadata(&d.path).map_or(0, |m| m.len());
-            let long = outtake_ff::probe(&d.path).map_or(0.0, |p| p.long as f64 / 1e6);
+            let long = outtake_ff::probe(&d.path).map_or(0, |p| if p.long > 0 { p.long } else { outtake_ff::measure(&d.path) }) as f64 / 1e6;
             if d.moment { self.sound("pop"); } else { self.front = true; }
             self.last = Some((d, size, long));
         }

@@ -85,7 +85,7 @@ fn work(o: &Order, hall: &Arc<Hall>, rx: mpsc::Receiver<Do>, tx: mpsc::Sender<Do
         let (e1, h) = (e.clone(), hall.clone());
         match on(Box::new(move |b| { let mut s = e1.slide.lock().unwrap(); if mono { s.push_mono(b) } else { s.push(b) } }), Box::new(move |_| h.say(|s| s.word = Some("The microphone is gone")))) {
             Ok(r) => { keep.push(r); ears.push(e); }
-            Err(x) => { log(&format!("{name}: {x}")); if mono { hall.say(|s| s.word = Some("The microphone can't be opened")); } }
+            Err(x) => { log(&format!("{name}: {x}")); hall.say(|s| s.word = Some(if mono { "The microphone can't be opened" } else { "The computer's sound can't be recorded" })); }
         }
     };
     if o.game { add("Game", GAME, &|f, _| device::overhear(if o.talk { Whose::Rest } else { Whose::All }, f), false); }

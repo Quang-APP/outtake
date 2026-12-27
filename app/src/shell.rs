@@ -51,9 +51,10 @@ pub struct Look { pub title: String, pub size: [f32; 2], pub min: [f32; 2], pub 
 type Make = Box<dyn FnOnce(Stage) -> Box<dyn Face>>;
 pub fn run(look: Look, make: impl FnOnce(Stage) -> Box<dyn Face> + 'static) -> Result<(), String> {
     let l = EventLoop::new().map_err(|e| e.to_string())?;
-    l.run_app(Box::new(Boot { app: None, make: Some(Box::new(make)), look, start: Instant::now(), woken: true, due: None })).map_err(|e| e.to_string())
+    l.run_app(Box::new(Boot { app: None, make: Some(Box::new(make)), look, start: Instant::now(), woken: true, due: None, spins: 0, begun: Instant::now() })).map_err(|e| e.to_string())
 }
-struct Boot { app: Option<App>, make: Option<Make>, look: Look, start: Instant, woken: bool, due: Option<Instant> }
+struct Boot { app: Option<App>, make: Option<Make>, look: Look, start: Instant, woken: bool, due: Option<Instant>, /// Rounds in which nothing happened, since when.
+    spins: u32, begun: Instant }
 struct App {
     win: Arc<dyn Window>, surface: wgpu::Surface<'static>, conf: wgpu::SurfaceConfiguration, gpu: Arc<Gpu>, face: Box<dyn Face>,
     ctx: egui::Context, paint: Rc<RefCell<egui_wgpu::Renderer>>, jobs: Vec<egui::ClippedPrimitive>, screen: egui_wgpu::ScreenDescriptor, input: egui::RawInput, bar: Win, start: Instant,
@@ -68,11 +69,15 @@ impl ApplicationHandler for Boot {
         if self.app.is_some() { return; }
         match App::new(el, self.start, &self.look, self.make.take().unwrap()) { Ok(a) => self.app = Some(a), Err(e) => { outtake_core::diary::line(&format!("no graphics: {e}")); eprintln!("{}: {e}", brand::NAME); complain(&e); el.exit(); } }
     }
-    fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) { self.woken = true; if let Some(a) = &mut self.app { a.touch(); } }
-    fn window_event(&mut self, el: &dyn ActiveEventLoop, id: WindowId, e: WindowEvent) { if let Some(a) = &mut self.app && a.win.id() == id { a.event(el, e); } }
+    fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) { self.woken = true; self.spins = 0; if let Some(a) = &mut self.app { a.touch(); } }
+    fn window_event(&mut self, el: &dyn ActiveEventLoop, id: WindowId, e: WindowEvent) { self.spins = 0; if let Some(a) = &mut self.app && a.win.id() == id { a.event(el, e); } }
     fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
         let Some(a) = &mut self.app else { return };
         let now = Instant::now();
+        // A system that keeps waking us for nothing (Wine does, now and then) must not cost a whole processor.
+        if self.spins == 0 { self.begun = now; }
+        self.spins += 1;
+        if self.spins > 40 && now - self.begun < Duration::from_millis(5) * self.spins { std::thread::sleep(Duration::from_millis(8)); }
         if self.due.is_some_and(|t| t <= now) { self.woken = true; }
         if std::mem::take(&mut self.woken) { self.due = a.face.tick().map(|d| now + d); a.bar.focused = a.win.has_focus(); let mut b = std::mem::take(&mut a.bar); a.face.think(&mut b); a.bar = Win { maximized: b.maximized, full: b.full, ..Win::default() }; a.obey(b, Some(el)); }
         if a.quit || a.face.done() { a.leave(); el.exit(); return; }

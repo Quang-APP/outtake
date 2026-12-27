@@ -57,7 +57,7 @@ pub struct Editor {
     pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>, /// Light copies: being made, and waiting.
     pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>, pub mine: Vec<mine::Mine>,
     /// What waits for a place to follow, the mask whose handles are on the picture (clip and mask), and a mask being drawn.
-    pub follow: Option<follow::Bind>, pub mask: Option<(Id, Id)>, pub pen: Option<follow::Pen>,
+    kept: bool, pub follow: Option<follow::Bind>, pub mask: Option<(Id, Id)>, pub pen: Option<follow::Pen>,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -93,7 +93,7 @@ impl Editor {
         tests_of_faults(&st);
         let mut e = Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
+            kept: true, follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
         };
         if !diary::before(&store::alive).is_empty() { e.fail(tr("Last time the app stopped by itself. The details can be copied and sent to whoever can help.")); }
         e
@@ -333,7 +333,7 @@ impl Editor {
                     match what {
                         Pick::Media(g) => self.bring(v, g),
                         Pick::Open => { self.load(&first); }
-                        Pick::SaveAs => { self.save_to(&first); if let Some(a) = self.after.take() { self.then(a); } }
+                        Pick::SaveAs => { let good = self.save_to(&first); if let Some(a) = self.after.take() && good { self.then(a); } }
                         Pick::Export => if let Some(Dialog::Export(e)) = &mut self.dialog { self.set.folder = first.parent().map(Into::into); e.order.path = first; },
                         Pick::Shader(c, f) => match std::fs::read_to_string(&first) { Ok(s) => { if let Err(e) = outtake_render::shader::check(&s) { self.say(format!("{} {e}", tr("This shader has a mistake:")), true); } code::put(self, c, f, &s); } Err(e) => self.say(e.to_string(), true) },
                         Pick::Lut(c, f) => { let s = first.to_string_lossy().to_string(); self.edit(tr("LUT file"), c, None, |c| if let Some(f) = c.fx.iter_mut().find(|x| x.id == f) { f.text = s }); }
@@ -396,18 +396,18 @@ impl Editor {
     }
     pub fn load(&mut self, path: &Path) -> bool {
         match store::open(path) {
-            Ok(p) => { let p = Arc::new(p); store::remember(&p, path); self.begin(p.clone(), Some(path.into()), p); let gone = self.p().media.iter().filter(|m| !Path::new(&m.path).exists()).count(); if gone > 0 { self.say(format!("{gone} {}", tr("files are missing. Open Media to find them again.")), true); } true }
+            Ok(p) => { let p = Arc::new(p); store::remember(&p, path); self.begin(p.clone(), Some(path.into()), p); let gone = self.p().media.iter().filter(|m| !Path::new(&m.path).exists()).count(); if gone > 0 { self.say(format!("{} {gone}", tr("Files that are missing, shown under Media:")), true); } true }
             Err(e) => { self.fail(i18n::find(&e).to_string()); false }
         }
     }
-    pub fn recover(&mut self, n: usize) { let s = self.lost.remove(n); let old = Arc::new(Project::new("", 16, 16, Fps::new(60))); self.begin(Arc::new(s.project), s.path, old); let _ = std::fs::remove_file(s.file); }
-    pub fn save(&mut self) { match self.open.as_ref().and_then(|o| o.path.clone()) { Some(p) => { self.save_to(&p); if let Some(a) = self.after.take() { self.then(a); } } None => self.pick(Pick::SaveAs) } }
-    fn save_to(&mut self, path: &Path) {
-        let Some(o) = &mut self.open else { return };
+    pub fn recover(&mut self, n: usize) { let s = self.lost.remove(n); let old = Arc::new(Project::new("", 16, 16, Fps::new(60))); let p = Arc::new(s.project); store::put_aside(&p, s.path.as_deref()); self.begin(p, s.path, old); let _ = std::fs::remove_file(s.file); }
+    pub fn save(&mut self) { match self.open.as_ref().and_then(|o| o.path.clone()) { Some(p) => { let good = self.save_to(&p); if let Some(a) = self.after.take() && good { self.then(a); } } None => self.pick(Pick::SaveAs) } }
+    fn save_to(&mut self, path: &Path) -> bool {
+        let Some(o) = &mut self.open else { return true };
         if o.path.as_deref() != Some(path) && let Some(n) = path.file_stem() { Arc::make_mut(&mut o.p).name = n.to_string_lossy().into(); }
         match store::save(&o.p, path) {
-            Ok(()) => { o.saved = o.p.clone(); o.path = Some(path.into()); store::all_good(); self.aside_p = None; store::remember(&o.p, path); let f = store::face(path); self.portrait(&f); self.say(tr("Saved"), false); }
-            Err(e) => self.fail(format!("{} {e}", tr("It could not be saved:"))),
+            Ok(()) => { o.saved = o.p.clone(); o.path = Some(path.into()); store::all_good(); self.aside_p = None; store::remember(&o.p, path); let f = store::face(path); self.portrait(&f); self.say(tr("Saved"), false); true }
+            Err(e) => { self.fail(format!("{} {}", tr("It could not be saved:"), if store::full(&e) { tr("The disk is full") } else { &e })); false }
         }
     }
     /// The picture for the first screen.
@@ -562,7 +562,7 @@ impl Face for Editor {
         let _ = self.st.gpu.device.poll(wgpu::PollType::Poll);
         if self.set != self.saved_set && self.set_at.elapsed().as_secs() >= 2 { self.set.save(); self.saved_set = self.set.clone(); self.set_at = Instant::now(); }
         // Unsaved work is put aside a few seconds after a change.
-        if self.aside.elapsed().as_secs() >= 4 && self.dirty() { self.aside = Instant::now(); let o = self.open.as_ref().unwrap(); if self.aside_p.as_ref().is_none_or(|p| !Arc::ptr_eq(p, &o.p)) { store::put_aside(&o.p, o.path.as_deref()); self.aside_p = Some(o.p.clone()); } }
+        if self.aside.elapsed().as_secs() >= 4 && self.dirty() { self.aside = Instant::now(); let o = self.open.as_ref().unwrap(); if self.aside_p.as_ref().is_none_or(|p| !Arc::ptr_eq(p, &o.p)) { let kept = store::put_aside(&o.p, o.path.as_deref()); self.aside_p = Some(o.p.clone()); if !kept && self.kept { self.fail(tr("Your unsaved work can't be kept safe right now: the disk is full or can't be written.")); } self.kept = kept; } }
         Some(Duration::from_millis(if self.dirty() || self.set != self.saved_set { 1500 } else { 8000 }))
     }
     fn dropped(&mut self, files: Vec<PathBuf>, at: Option<Pos2>) {

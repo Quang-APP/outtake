@@ -57,11 +57,14 @@ pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), St
     if z <= a && o.kind != Kind::Picture { return Err("There is nothing on the timeline yet".into()); }
     let name = o.path.file_name().ok_or("no name")?.to_string_lossy().to_string();
     let tmp = o.path.with_file_name(format!(".{name}.part"));
+    // Never over a file that the project itself is made of.
+    let me = o.path.canonicalize().ok();
+    if me.is_some() && p.media.iter().any(|m| Path::new(&m.path).canonicalize().ok() == me) { return Err("That file is used in this project. Choose another name.".into()); }
     if let Some(d) = o.path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     let r = match o.kind { Kind::Film => film(g, p, o, a, z, &tmp, pr, None), Kind::Gif => gif(g, p, o, a, z, &tmp, pr), Kind::Sound => sound(p, a, z, &tmp, pr), Kind::Picture => still(g, p, o, a, &tmp) };
     let r = r.and_then(|()| std::fs::rename(&tmp, &o.path).map_err(|e| e.to_string()));
     if r.is_err() { let _ = std::fs::remove_file(&tmp); }
-    r
+    r.map_err(|e| if crate::store::full(&e) { "The disk is full".into() } else { e })
 }
 struct Painter<'a> { comp: Comp, feed: Feed, p: &'a Project, o: &'a Order }
 impl<'a> Painter<'a> {

@@ -73,7 +73,8 @@ pub struct Saved { pub file: PathBuf, pub path: Option<PathBuf>, pub when: u64, 
 fn aside() -> PathBuf { let d = data().join("unsaved"); let _ = std::fs::create_dir_all(&d); d }
 /// The place where this running app keeps its unsaved work.
 pub fn nook() -> PathBuf { aside().join(format!("{}.json", std::process::id())) }
-pub fn put_aside(p: &Project, path: Option<&Path>) { if let Ok(d) = serde_json::to_vec(&Lost { path: path.map(Into::into), when: now(), project: p.clone() }) { let _ = write(&nook(), &d); } }
+/// False when it couldn't be written.
+pub fn put_aside(p: &Project, path: Option<&Path>) -> bool { serde_json::to_vec(&Lost { path: path.map(Into::into), when: now(), project: p.clone() }).is_ok_and(|d| match write(&nook(), &d) { Ok(()) => true, Err(e) => { outtake_core::diary::line(&format!("unsaved work was not kept: {e}")); false } }) }
 pub fn all_good() { let _ = std::fs::remove_file(nook()); }
 /// Unsaved work of apps that are not running any more, newest first.
 pub fn lost() -> Vec<Saved> {
@@ -106,6 +107,9 @@ pub fn alive(pid: u32) -> bool {
 }
 #[cfg(not(any(target_os = "linux", windows)))]
 pub fn alive(_: u32) -> bool { false }
+
+/// Whether a message of the system means that there is no room left.
+pub fn full(e: &str) -> bool { e.contains("No space left") || e.contains("not enough space") || e.contains("os error 28") || e.contains("os error 112") }
 
 /// Free space where a path will be, in bytes.
 #[cfg(target_os = "linux")]
