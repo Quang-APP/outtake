@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Outtake
+GenericName=Video editor and recorder
+Comment=Record your game and cut the video
+Comment[vi]=Quay game và dựng video
+Exec=outtake %F
+Icon=outtake
+StartupWMClass=outtake
+Categories=AudioVideo;Video;AudioVideoEditing;Recorder;
+MimeType=application/x-outtake;video/mp4;video/x-matroska;video/webm;video/quicktime;
+Keywords=video;edit;cut;record;screen;capture;clip;game;trailer;tiktok;
+StartupNotify=true
+Actions=record;
+
+[Desktop Action record]
+Name=Record
+Name[vi]=Quay
+Exec=outtake --record

@@ -138,7 +138,7 @@ impl Default for Place { fn default() -> Place { let z = || Anim::new(0.0); Plac
 pub struct Fx { pub id: Id, pub kind: String, #[serde(default = "yes", skip_serializing_if = "is_true")] pub on: bool, #[serde(default)] pub p: Vec<Anim>, /// A file or a program, for the few that need one.
     #[serde(default, skip_serializing_if = "String::is_empty")] pub text: String }
 impl Fx {
-    pub fn new(id: Id, kind: &str) -> Fx { let d = fx::effect(kind).or(fx::sound_effect(kind)); Fx { id, kind: kind.into(), on: true, p: d.map_or(vec![], |d| d.params.iter().map(|p| p.def.into()).collect()), text: String::new() } }
+    pub fn new(id: Id, kind: &str) -> Fx { let d = fx::effect(kind).or(fx::sound_effect(kind)); Fx { id, kind: kind.into(), on: true, p: if kind == "shader" { fx::OWN_SET.map(Anim::new).to_vec() } else { d.map_or(vec![], |d| d.params.iter().map(|p| p.def.into()).collect()) }, text: if kind == "shader" { fx::OWN.into() } else { String::new() } } }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum MaskKind { Box, Oval, /// Everything on one side of a line.

@@ -19,7 +19,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck", "serde"] }
-wgpu = { version = "30.0", default-features = false, features = ["std", "wgsl", "vulkan"] }
+wgpu = { version = "30.0", default-features = false, features = ["std", "wgsl", "vulkan", "naga-ir", "glsl"] }
 pollster = "0.4"
 libc = "0.2"
 

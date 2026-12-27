@@ -128,6 +128,7 @@ impl Comp {
         if let Some((m, d)) = c.enter { s = s.and(moves::shift(m, t as f32 / d.max(1) as f32, true)); }
         if let Some((m, d)) = c.leave { s = s.and(moves::shift(m, (c.long - t) as f32 / d.max(1) as f32, false)); }
         for f in &c.fx { if f.on { s = s.and(moving(f, t, secs(t + c.at) as f32)); } }
+        if let What::Text(x) = &c.what { s.see *= crate::text::seen(x, t, c.long); }
         let h = n.h as f32;
         let size = l.size.at(t);
         let k = vec2(size * l.w.at(t) * s.w, size * l.h.at(t) * s.h);

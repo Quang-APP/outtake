@@ -405,6 +405,22 @@ fn params(ui: &mut Ui, ed: &mut Editor, c: &Clip, f: &Fx, d: &'static Def) {
         let n = if f.text.is_empty() { tr("Open a .cube file…").to_string() } else { Path::new(&f.text).file_stem().unwrap_or_default().to_string_lossy().into() };
         if button_w(ui, Some(FOLDER), &library::shorten(ui, &n, W - 60.0, 13.0), false, Some(W)).clicked() { ed.pick(Pick::Lut(c.id, f.id)); }
     }
+    if f.kind == "shader" {
+        let on = ed.code == Some((c.id, f.id));
+        if button_w(ui, Some(CODE), tr("Write it"), on, Some(W)).clicked() { ed.code = if on { None } else { Some((c.id, f.id)) }; }
+        for k in outtake_render::shader::knobs(&f.text) {
+            use outtake_render::shader::Kind as K;
+            let prop = |i: usize| Prop::Fx(f.id, (k.at + i) as u8);
+            let v = |i: usize| f.p.get(k.at + i).map_or(k.def[i], |a| a.at(l));
+            let show = |v: f32| if k.kind == K::Whole || k.max - k.min > 50.0 { format!("{v:.0}") } else { format!("{v:.2}") };
+            match k.kind {
+                K::Switch => { let mut on = v(0) > 0.5; if toggle(ui, &mut on, &k.name).changed() { set(ed, c, prop(0), on as u8 as f32, &k.name); } }
+                K::Color => { let now = [v(0), v(1), v(2), if k.def.len() > 3 { v(3) } else { 1.0 }]; if let Some(n) = color(ui, (f.id, k.at), &k.name, now, k.def.len() > 3) { let (id, at, many) = (f.id, k.at, k.def.len()); ed.edit(&k.name, c.id, Some(key((f.id, k.at))), |c| if let Some(f) = c.fx.iter_mut().find(|f| f.id == id) { for i in 0..many { if let Some(a) = f.p.get_mut(at + i) { a.set(l, n[i]); } } }); } }
+                _ => for i in 0..k.def.len() { let name = if k.def.len() > 1 { format!("{} {}", k.name, ["x", "y", "z", "w"][i]) } else { k.name.clone() }; row(ui, ed, c, prop(i), &spec(&name, k.min, k.max, &show, k.def[i])); }
+            }
+        }
+        return;
+    }
     for (n, x) in d.params.iter().enumerate() {
         let prop = Prop::Fx(f.id, n as u8);
         let v = f.p.get(n).map_or(x.def, |a| a.at(l));

@@ -31,6 +31,9 @@ Thêm tại đầu phát
 Add files
 Thêm tệp
 
+Add files…
+Thêm tệp…
+
 Add key
 Thêm keyframe
 
@@ -48,6 +51,9 @@ Lặp lại
 
 All
 Tất cả
+
+All shortcuts
+Mọi phím tắt
 
 Alt on an edge
 Alt ở mép clip
@@ -78,6 +84,9 @@ Theo máy
 
 Back to how it was
 Trả về như cũ
+
+Back to the start
+Về màn hình đầu
 
 Back, stop, on; again for faster
 Lùi, dừng, tới; bấm thêm để nhanh hơn
@@ -256,6 +265,9 @@ Close
 Close the gap
 Khép khoảng trống
 
+Close this gap
+Khép khoảng trống này
+
 Closer and further
 Phóng to, thu nhỏ
 
@@ -282,6 +294,9 @@ Lúc vào và lúc ra
 
 Contrast
 Tương phản
+
+Copy
+Chép
 
 Copy and paste
 Chép và dán
@@ -474,6 +489,9 @@ Xuất video
 
 Export stopped
 Đã dừng xuất
+
+Export…
+Xuất video…
 
 Exposure
 Phơi sáng
@@ -697,6 +715,9 @@ Băng
 Impact
 Va chạm
 
+In
+Vào
+
 In memory now:
 Đang giữ trong bộ nhớ:
 
@@ -708,6 +729,9 @@ Instagram, Facebook
 
 Into the middle
 Vào giữa
+
+It broke off
+Bị ngắt giữa chừng
 
 It could not be saved:
 Không lưu được:
@@ -922,8 +946,17 @@ Tên
 Negative
 Âm bản
 
+New picture track
+Thêm lớp hình
+
 New project
 Dự án mới
+
+New project…
+Dự án mới…
+
+New sound track
+Thêm lớp tiếng
 
 New track
 Lớp mới
@@ -937,8 +970,14 @@ Thêm lớp ở dưới
 No camera connected
 Chưa cắm webcam
 
+No camera is connected
+Chưa cắm webcam
+
 No sound:
 Không có tiếng:
+
+Nobody answered the desktop's question
+Hộp hỏi của máy chưa được trả lời
 
 Noise
 Nhiễu
@@ -997,11 +1036,17 @@ Mở
 Open a .cube file…
 Mở tệp .cube…
 
+Open a .gdshader file…
+Mở tệp .gdshader…
+
 Open a LUT
 Mở LUT
 
 Open a project
 Mở dự án
+
+Open a shader
+Mở shader
 
 Open middle
 Hở giữa
@@ -1015,17 +1060,26 @@ Mở video mẫu
 Opens the small recorder
 Mở cửa sổ quay
 
+Open…
+Mở…
+
 Or set shortcuts in the menu above
 Hoặc đặt phím tắt ở menu phía trên
 
 Other clips lie over that gap, so it stays open
 Có clip khác nằm ngang khoảng trống này nên không khép được
 
+Out
+Ra
+
 Oval
 Hình bầu dục
 
 Overlay
 Phủ
+
+Own curve
+Đường cong riêng
 
 Palette
 Bảng màu
@@ -1065,6 +1119,15 @@ Khung hình mỗi giây
 
 Pieces
 Mảnh
+
+PipeWire did not start
+PipeWire không chạy
+
+PipeWire doesn't answer
+PipeWire không trả lời
+
+PipeWire is not installed on this computer
+Máy chưa cài PipeWire
 
 Pitch
 Cao độ
@@ -1159,6 +1222,9 @@ Quay màn hình
 Recording
 Đang quay
 
+Record…
+Quay…
+
 Redo
 Làm lại
 
@@ -1243,6 +1309,9 @@ Saturation
 Save
 Lưu
 
+Save as…
+Lưu thành…
+
 Save it first?
 Lưu lại trước nhé?
 
@@ -1254,6 +1323,9 @@ Lưu khoảnh khắc vừa qua
 
 Save the project
 Lưu dự án
+
+Save this picture
+Lưu hình này
 
 Saved
 Đã lưu
@@ -1278,6 +1350,9 @@ Set a mark at the playhead
 
 Settings
 Cài đặt
+
+Shader
+Shader
 
 Shadow
 Bóng
@@ -1534,8 +1609,35 @@ Chưa được
 That moment could not be saved
 Không lưu được khoảnh khắc đó
 
+That window is gone
+Cửa sổ đó không còn nữa
+
 The camera can't be opened
 Không mở được webcam
+
+The camera is gone
+Webcam đã bị ngắt
+
+The camera is used by another program
+Webcam đang được app khác dùng
+
+The desktop didn't open the door to PipeWire
+Máy không mở được PipeWire
+
+The desktop ended it
+Máy đã ngừng chia sẻ màn hình
+
+The desktop gave no answer
+Máy không trả lời
+
+The desktop gave no picture
+Máy không gửi hình
+
+The desktop gave no session
+Máy không mở được phiên quay
+
+The desktop turned it down
+Máy đã từ chối
 
 The disk is almost full
 Ổ đĩa sắp đầy
@@ -1548,6 +1650,9 @@ Không ghi được video mẫu ra ổ đĩa
 
 The export failed:
 Xuất không được:
+
+The file could not be written
+Không ghi được tệp
 
 The film
 Video
@@ -1564,11 +1669,23 @@ Micro đã bị ngắt
 The recorder could not be started
 Không mở được cửa sổ quay
 
+The screen gives no picture
+Màn hình không gửi hình
+
 The sound could not be written
 Không ghi được âm thanh
 
 The whole screen
 Cả màn hình
+
+The window was closed
+Cửa sổ đã đóng
+
+There is neither picture nor sound in this file
+Tệp này không có hình cũng không có tiếng
+
+There is no message bus here
+Không thấy D-Bus trên máy này
 
 There is nothing on the timeline yet
 Timeline chưa có gì
@@ -1585,8 +1702,23 @@ Phím tắt chạy khi cửa sổ này đang mở.
 Thin
 Mỏng
 
+This camera speaks a language I don't know
+Chưa đọc được loại webcam này
+
 This desktop doesn't let apps listen for keys. In its keyboard settings, add the command: outtake signal toggle
 Máy này không cho app nghe phím. Trong cài đặt bàn phím, thêm lệnh: outtake signal toggle
+
+This desktop doesn't share its pictures
+Máy này không chia sẻ được hình màn hình
+
+This desktop has no way to record its screen (xdg-desktop-portal is missing)
+Máy chưa có cách quay màn hình (thiếu xdg-desktop-portal)
+
+This drawing can't be read
+Không đọc được hình vẽ này
+
+This shader has a mistake:
+Shader này có lỗi:
 
 This track is locked
 Lớp này đang khóa
@@ -1643,7 +1775,7 @@ Transition
 Chuyển cảnh
 
 Transitions
-Chuyển cảnh
+Chuyển
 
 Triangle
 Tam giác
@@ -1756,6 +1888,9 @@ Video ngang
 Width
 Rộng
 
+Windows doesn't show the screen
+Windows không cho lấy hình màn hình
+
 Wipe
 Quét
 
@@ -1767,6 +1902,12 @@ Lắc lư
 
 Words
 Từng từ
+
+Works. Uniforms are the sliders on the right, and can have keys.
+Chạy được. Uniform nằm thành thanh kéo bên phải và đặt được keyframe.
+
+Write it
+Viết shader
 
 Wrong!
 Sai rồi!
@@ -1838,13 +1979,16 @@ left
 còn lại
 
 lighter preview
-xem trước nhẹ hơn
+bản nhẹ
 
 marks
 dấu
 
 no graphics card found, everything is painted by the processor
 không thấy card đồ họa, CPU đang vẽ mọi thứ
+
+nothing was kept yet
+chưa giữ được gì
 
 pictures per second
 khung hình mỗi giây

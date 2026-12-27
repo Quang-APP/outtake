@@ -14,6 +14,7 @@ fn main() {
         if !door::knock("recorder", &what) && what == "toggle" { outtake::rec::run(true); }
         return;
     }
+    if is("shortcuts") { outtake::hot::set(word(1) == "on"); return; }
     if is("--record") { if !door::knock("recorder", "show") { outtake::rec::run(false); } return; }
     // A recording goes to the editor that is open already.
     if is("--take") { if door::knock("editor", &format!("take {}", word(1))) { return; } }

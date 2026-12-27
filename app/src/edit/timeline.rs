@@ -647,12 +647,16 @@ fn scale(ui: &Ui, ed: &Editor, p: &Project, ruler: Rect, lanes: Rect, hot: Optio
     let parts = if step <= one * 1.01 { 1 } else if step <= one * 10.5 { (step / one).round() as i64 } else if step == 15.0 || step == 30.0 { 3 } else if step == 60.0 || step == 120.0 { 4 } else { 5 };
     let from = (l.left / SEC as f64 / step).floor() as i64;
     let to = ((l.left / SEC as f64 + ruler.width() as f64 / l.scale) / step).ceil() as i64;
+    // Where a mark has a name, that name stands instead of the time.
+    let named: Vec<(f32, f32)> = p.marks.iter().filter(|m| !m.name.is_empty()).map(|m| { let x = l.x(m.t); (x - 8.0, x + 14.0 + c.layout_no_wrap(m.name.clone(), bold(10.5), DIM).size().x) }).collect();
     for i in from..=to {
         let s = i as f64 * step;
         let x = l.x(from_secs(s));
         for k in 0..parts { let x = l.x(from_secs(s + step * k as f64 / parts as f64)); c.vline(x, egui::Rangef::new(ruler.bottom() - if k == 0 { 9.0 } else { 4.0 }, ruler.bottom()), Stroke::new(1.0, FAINT.gamma_multiply(if k == 0 { 0.9 } else { 0.5 }))); }
         let text = if step < 1.0 { clock(from_secs(s), p.fps) } else { short(from_secs(s) + 100) };
-        c.text(pos2(x + 7.0, ruler.top() + 9.0), Align2::LEFT_CENTER, text, font(10.5), DIM);
+        let g = c.layout_no_wrap(text, font(10.5), DIM);
+        if named.iter().any(|n| x + 7.0 < n.1 && x + 7.0 + g.size().x > n.0) { continue; }
+        c.galley(pos2(x + 7.0, ruler.top() + 9.0 - g.size().y * 0.5), g, DIM);
     }
     let all = ui.painter().with_clip_rect(Rect::from_min_max(ruler.min, lanes.max));
     for (i, m) in p.marks.iter().enumerate() {

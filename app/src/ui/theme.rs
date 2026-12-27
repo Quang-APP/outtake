@@ -34,6 +34,7 @@ pub fn deep(tape: Color32) -> Color32 { tape.lerp_to_gamma(c(14, 15, 16), 0.52) 
 
 pub const BOLD: &str = "bold";
 pub fn font(size: f32) -> FontId { FontId::new(size, FontFamily::Proportional) }
+pub fn mono(size: f32) -> FontId { FontId::new(size, FontFamily::Monospace) }
 pub fn bold(size: f32) -> FontId { FontId::new(size, FontFamily::Name(BOLD.into())) }
 pub fn shadow() -> Shadow { Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(120) } }
 
@@ -42,9 +43,10 @@ pub fn setup(ctx: &egui::Context) {
     let mut f = FontDefinitions::empty();
     let mut add = |name: &str, data: &'static [u8]| { let mut d = FontData::from_static(data); d.tweak.hinting = Some(false); f.font_data.insert(name.into(), std::sync::Arc::new(d)); };
     add("text", include_bytes!("../../../assets/fonts/ui-400.ttf"));
+    add("mono", include_bytes!("../../../assets/fonts/mono.ttf"));
     add("bold", include_bytes!("../../../assets/fonts/ui-600.ttf"));
     f.families.insert(FontFamily::Proportional, vec!["text".into()]);
-    f.families.insert(FontFamily::Monospace, vec!["text".into()]);
+    f.families.insert(FontFamily::Monospace, vec!["mono".into(), "text".into()]);
     f.families.insert(FontFamily::Name(BOLD.into()), vec!["bold".into()]);
     ctx.set_fonts(f);
     ctx.set_theme(egui::Theme::Dark);

@@ -1,5 +1,6 @@
 //! The editor: what is open, what is chosen, and everything that can be done with it.
 pub mod bar;
+pub mod code;
 pub mod dialogs;
 pub mod home;
 pub mod inspect;
@@ -32,7 +33,7 @@ pub enum Goal { /// Only onto the shelf.
     Lay(T, Option<Id>), /// In place of a file that is missing.
     Mend(Id) }
 #[derive(Clone, Debug)]
-pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Folder }
+pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder }
 enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>) }
 
 pub enum Dialog { Export(Box<dialogs::Export>), Settings, Keys, Unsaved(After), New, Lost }
@@ -47,7 +48,8 @@ pub struct Editor {
     pub keys: Vec<(Id, T)>, pub aim: Option<Aim>, pub tab: Option<Tab>, pub line: timeline::Line, pub look: preview::View, pub carry: Option<library::Carry>,
     pub clip_board: Vec<(Id, Clip)>, pub fx_board: Option<Clip>, last: Option<(u64, Instant)>, held: bool, jumped: bool,
     pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
-    pub focus_fx: bool, front: bool, pub loops: bool, pub speed: f64,
+    pub focus_fx: bool, front: bool, /// The shader that is being written: its clip and its effect.
+    pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -80,7 +82,7 @@ impl Editor {
         let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
         Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, loops: false, speed: 1.0, st,
+            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, st,
         }
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
@@ -236,6 +238,7 @@ impl Editor {
         if ids.is_empty() { self.say(tr("Choose a clip first"), false); return; }
         self.change(tr("Effect"), None, |p| for id in &ids { let n = p.id(); if let Some(c) = p.clip_mut(*id) { let f = Fx::new(n, kind); if sound { c.tone.fx.push(f) } else { c.fx.push(f) } } });
         self.focus_fx = true;
+        if kind == "shader" { self.code = self.open.as_ref().and_then(|o| { let c = o.p.clip(ids[0])?; Some((c.id, c.fx.last()?.id)) }); }
         if self.sel.is_empty() { self.sel = ids; }
     }
     pub fn add_cut(&mut self, kind: &str, on: Option<Id>) {
@@ -270,6 +273,7 @@ impl Editor {
             Pick::SaveAs => desk::Ask { title: tr("Save the project").into(), save: true, kinds: vec![(tr("Projects").into(), vec![store::EXT])], name: format!("{name}.{}", store::EXT), dir: self.open.as_ref().and_then(|o| o.path.as_ref()?.parent().map(Into::into)).or(blank.dir.clone()).or(Some(store::videos())), ..blank },
             Pick::Export => match &self.dialog { Some(Dialog::Export(e)) => desk::Ask { title: tr("Save the film").into(), save: true, kinds: vec![(e.order.ext().to_uppercase(), vec![e.order.ext()])], name: e.order.path.file_name().unwrap_or_default().to_string_lossy().into(), dir: e.order.path.parent().map(Into::into), ..blank }, _ => { self.picking = false; return } },
             Pick::Lut(..) => desk::Ask { title: tr("Open a LUT").into(), kinds: vec![("LUT".into(), vec!["cube"])], ..blank },
+            Pick::Shader(..) => desk::Ask { title: tr("Open a shader").into(), kinds: vec![("Shader".into(), vec!["gdshader", "glsl", "frag", "txt"])], ..blank },
             Pick::Folder => desk::Ask { title: tr("Choose a folder").into(), folder: true, ..blank },
         };
         let (tx, wake) = (self.tx.clone(), self.st.wake.clone());
@@ -305,6 +309,7 @@ impl Editor {
                         Pick::Open => { self.load(&first); }
                         Pick::SaveAs => { self.save_to(&first); if let Some(a) = self.after.take() { self.then(a); } }
                         Pick::Export => if let Some(Dialog::Export(e)) = &mut self.dialog { self.set.folder = first.parent().map(Into::into); e.order.path = first; },
+                        Pick::Shader(c, f) => match std::fs::read_to_string(&first) { Ok(s) => { if let Err(e) = outtake_render::shader::check(&s) { self.say(format!("{} {e}", tr("This shader has a mistake:")), true); } code::put(self, c, f, &s); } Err(e) => self.say(e.to_string(), true) },
                         Pick::Lut(c, f) => { let s = first.to_string_lossy().to_string(); self.edit(tr("LUT file"), c, None, |c| if let Some(f) = c.fx.iter_mut().find(|x| x.id == f) { f.text = s }); }
                         Pick::Folder => self.set.folder = Some(first),
                     }
@@ -505,6 +510,7 @@ impl Face for Editor {
         } else { self.desk(ui, win, full); }
         if let Some(at) = win.dropping { self.drop_hint(&ctx, full, at); } else { self.line.drop = None; }
         library::ghost(&ctx, self);
+        code::show(&ctx, self, full);
         self.toast(&ctx, full);
         dialogs::show(&ctx, self, full);
         self.finished();

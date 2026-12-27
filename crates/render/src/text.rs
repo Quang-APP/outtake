@@ -147,13 +147,12 @@ impl Texts {
         let mut quads: Vec<Quad> = Vec::with_capacity(s.letters.len() + s.lines.len());
         let now = if t.words.is_empty() { None } else { t.words.iter().rposition(|w| w.from <= at) };
         let alone = t.spoken == Spoken::Alone && now.is_some();
-        let whole = |m: &Option<(Move, By, T)>| m.filter(|m| m.1 == By::All);
-        let all = { let a = whole(&t.enter).map_or(Shift::STILL, |(m, _, l)| moves::shift(m, at as f32 / l.max(1) as f32, true)); let b = whole(&t.leave).map_or(Shift::STILL, |(m, _, l)| moves::shift(m, (long - at) as f32 / l.max(1) as f32, false)); a.and(b) };
+let all = whole(t, at, long);
         if let Some(c) = t.back {
             let p = t.back_pad * size;
             for (i, l) in s.lines.iter().enumerate() {
                 if alone { continue; }
-                let k = self::part(t, at, long, i as u32, s.count[2], By::Line).see * all.see;
+                let k = self::part(t, at, long, i as u32, s.count[2], By::Line).see;
                 let (hw, hh) = (l.w * 0.5 + p, l.h * 0.5 + p * 0.35);
                 quads.push(Quad { mid: [pad + l.x + l.w * 0.5, pad + l.y + l.h * 0.5, hw, hh], axes: [1.0, 0.0, 0.0, 1.0], uv: [t.back_round.min(1.0) * hh; 4], fill: c, fill2: c, edge: [0.0; 4], shade: [0.0; 4], more: [0.0, 1.0, 2.0, k] });
             }
@@ -182,7 +181,7 @@ impl Texts {
                     _ => {}
                 }
             } else if matches!(t.spoken, Spoken::Reveal | Spoken::Alone) && !t.words.is_empty() { k.see = 0.0; }
-            if k.see * all.see <= 0.0 { continue; }
+            if k.see <= 0.0 { continue; }
             let r = glam::Vec2::from_angle(k.turn.to_radians());
             let turn = |x: f32, y: f32| r.rotate(glam::vec2(x * k.w, y * k.h));
             // Around the middle of the letter, then the whole block around its own.
@@ -194,7 +193,7 @@ impl Texts {
             let (ax, ay) = (big(ax), big(ay));
             let line = &s.lines[l.line as usize];
             let g = |y: f32| (y - line.y - line.h * 0.2) / (line.h * 0.65);
-            quads.push(Quad { mid: [c.x, c.y, l.hw, l.hh], axes: [ax.x, ax.y, ay.x, ay.y], uv: l.uv, fill, fill2, edge: if t.edge > 0.0 { t.edge_color } else { [0.0; 4] }, shade: if t.shadow > 0.0 || t.shadow_blur > 0.0 { t.shadow_color } else { [0.0; 4] }, more: [g(l.y - l.hh), g(l.y + l.hh), l.color as u8 as f32, k.see * all.see] });
+            quads.push(Quad { mid: [c.x, c.y, l.hw, l.hh], axes: [ax.x, ax.y, ay.x, ay.y], uv: l.uv, fill, fill2, edge: if t.edge > 0.0 { t.edge_color } else { [0.0; 4] }, shade: if t.shadow > 0.0 || t.shadow_blur > 0.0 { t.shadow_color } else { [0.0; 4] }, more: [g(l.y - l.hh), g(l.y + l.hh), l.color as u8 as f32, k.see] });
         }
         let _ = (s.top, s.tall);
         use wgpu::util::DeviceExt;
@@ -224,6 +223,13 @@ impl Texts {
 }
 impl Default for Texts { fn default() -> Self { Self::new() } }
 
+/// How the block moves as one. How solid it is then counts for the finished picture and not here, since letters lie over each other's edges.
+fn whole(t: &Text, at: T, long: T) -> Shift {
+    let of = |m: &Option<(Move, By, T)>| m.filter(|m| m.1 == By::All);
+    let a = of(&t.enter).map_or(Shift::STILL, |(m, _, l)| moves::shift(m, at as f32 / l.max(1) as f32, true));
+    a.and(of(&t.leave).map_or(Shift::STILL, |(m, _, l)| moves::shift(m, (long - at) as f32 / l.max(1) as f32, false)))
+}
+pub fn seen(t: &Text, at: T, long: T) -> f32 { whole(t, at, long).see }
 /// What letter, word or line number `i` of `n` does right now.
 fn part(t: &Text, at: T, long: T, i: u32, n: u32, by: By) -> Shift {
     let mut s = Shift::STILL;

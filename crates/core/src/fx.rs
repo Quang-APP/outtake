@@ -73,6 +73,22 @@ pub const EFFECTS: &[Def] = &[
 ];
 pub fn effect(id: &str) -> Option<&'static Def> { EFFECTS.iter().find(|d| d.id == id) }
 
+/// What a shader of one's own starts with, and the values of its two uniforms.
+pub const OWN: &str = "shader_type canvas_item;
+
+uniform float strength : hint_range(0.0, 1.0) = 0.4;
+uniform vec3 light : source_color = vec3(1.0, 0.75, 0.4);
+
+void fragment() {
+	vec2 uv = UV;
+	uv.x += sin(uv.y * 20.0 + TIME * 3.0) * 0.01 * strength;
+	vec4 c = texture(TEXTURE, uv);
+	c.rgb = mix(c.rgb, c.rgb * light, strength);
+	COLOR = c;
+}
+";
+pub const OWN_SET: [f32; 4] = [0.4, 1.0, 0.75, 0.4];
+
 pub const TRANSITIONS: &[Def] = &[
     d("fade", "Fade", "Soft", &[]),
     d("dip", "Through a colour", "Soft", &[c("Colour", 0.0), r(0.0), r(0.0)]),
