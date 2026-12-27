@@ -1514,6 +1514,15 @@ dependencies = [
 [[package]]
 name = "outtake-record"
 version = "0.1.0"
+dependencies = [
+ "libc",
+ "libloading",
+ "outtake-core",
+ "outtake-engine",
+ "outtake-ff",
+ "outtake-sound",
+ "x11rb",
+]
 
 [[package]]
 name = "outtake-render"

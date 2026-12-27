@@ -1,6 +1,8 @@
 //! Sound on Windows, shared with all other programs.
 
-use super::{Device, Gone, Hear, Play, Program, Running, Steps};
+use super::{Device, Gone, Hear, Play, Running, Steps, Whose, talks};
+use std::sync::Mutex;
+use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}, mpsc};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -129,12 +131,65 @@ pub fn play(id: &str, mut f: Play, gone: Gone) -> Result<Running, String> {
 struct Done(HANDLE);
 impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl { fn ActivateCompleted(&self, _: windows::core::Ref<'_, IActivateAudioInterfaceAsyncOperation>) -> windows::core::Result<()> { unsafe { SetEvent(self.0) } } }
 
-/// Everything the computer plays except this program itself. Windows can do that since the version of 2020; before, nothing is heard rather than an echo.
-pub fn overhear(only: Option<Program>, mut f: Hear) -> Result<Running, String> {
+/// The first process of a program for talking; the others are its children.
+fn talker() -> Option<u32> {
+    unsafe {
+        let h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut v: Vec<(u32, u32)> = vec![];
+        let mut ok = Process32FirstW(h, &mut e).is_ok();
+        while ok { let n = String::from_utf16_lossy(&e.szExeFile[..e.szExeFile.iter().position(|c| *c == 0).unwrap_or(0)]); if talks(&n) { v.push((e.th32ProcessID, e.th32ParentProcessID)); } ok = Process32NextW(h, &mut e).is_ok(); }
+        let _ = CloseHandle(h);
+        v.iter().find(|(_, up)| !v.iter().any(|(id, _)| id == up)).map(|x| x.0)
+    }
+}
+/// What other programs play. Programs for talking come and go, so somebody looks after them every other second.
+pub fn overhear(who: Whose, f: Hear) -> Result<Running, String> {
+    let f = Arc::new(Mutex::new(f));
+    let start = move |pid: Option<u32>, with: bool| -> Result<Running, String> {
+        let f1 = f.clone();
+        let hear: Hear = Box::new(move |b| (f1.lock().unwrap())(b));
+        match pid {
+            Some(p) => tree(p, with, hear),
+            None => { let f2 = f.clone(); tree(std::process::id(), false, hear).or_else(|_| whole(Box::new(move |b| (f2.lock().unwrap())(b)))) }
+        }
+    };
+    match who {
+        Whose::All => return start(None, false),
+        Whose::Only(p) => return start(Some(p.pid), true),
+        _ => {}
+    }
+    let with = who == Whose::Talk;
+    let stop = Arc::new(AtomicBool::new(false));
+    let end = End(stop.clone());
+    let mut now = talker();
+    let mut on = match (with, now) { (true, None) => None, (_, p) => match start(p, with) { Ok(r) => Some(r), Err(e) if !with => return start(None, false).map_err(|_| e), Err(e) => return Err(e) } };
+    std::thread::spawn(move || {
+        let mut n = 0;
+        while !stop.load(Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            n += 1;
+            if n % 20 != 0 { continue; }
+            let p = talker();
+            if p != now { now = p; on = None; if !(with && p.is_none()) { on = start(p, with).ok(); } }
+        }
+        drop(on);
+    });
+    Ok(Running(Box::new(end)))
+}
+/// What the loudspeaker plays, whoever it comes from: all that an older Windows can do.
+fn whole(mut f: Hear) -> Result<Running, String> {
+    on_thread("sound-all", Default::default(), move |stop, ready| unsafe {
+        let c: IAudioClient = device("", false).map_err(say)?.Activate(CLSCTX_ALL, None).map_err(say)?;
+        catch(&c, AUDCLNT_STREAMFLAGS_LOOPBACK | EASY, 2, stop, ready, &mut *f)
+    }, None)
+}
+/// Everything the computer plays except one program and its children, or only those. Windows can do that since the version of 2020.
+fn tree(pid: u32, with: bool, mut f: Hear) -> Result<Running, String> {
     on_thread("sound-tv", Default::default(), move |stop, ready| unsafe {
         let mut how = AUDIOCLIENT_ACTIVATION_PARAMS {
             ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
-            Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 { ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS { TargetProcessId: only.as_ref().map_or_else(std::process::id, |o| o.pid), ProcessLoopbackMode: if only.is_some() { PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE } else { PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE } } },
+            Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 { ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS { TargetProcessId: pid, ProcessLoopbackMode: if with { PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE } else { PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE } } },
         };
         let mut v = std::mem::ManuallyDrop::new(PROPVARIANT::default());
         (*v.Anonymous.Anonymous).vt = VT_BLOB;

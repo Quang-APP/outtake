@@ -52,12 +52,16 @@ impl Strips {
 /// Everything here can wait for what is being looked at.
 fn slowly() { #[cfg(target_os = "linux")] unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as u32, 12); } }
 /// Kept on the disk, since a long recording takes a while to listen to.
-pub fn outline(path: &Path, stream: usize) -> Vec<u8> {
-    // A recording brings its own.
-    if let Ok(v) = std::fs::read(path.with_extension(format!("{stream}.wave"))) { return v; }
+fn shelf(path: &Path, stream: usize) -> (PathBuf, PathBuf) {
     let key = std::fs::metadata(path).map(|m| format!("{}|{stream}|{}|{:?}", path.display(), m.len(), m.modified().ok())).unwrap_or_default();
     let dir = store::cache().join("waves");
     let file = dir.join(format!("{:016x}", store::hash(&key)));
+    (dir, file)
+}
+/// A recording knows its outlines already when it is finished.
+pub fn keep_outline(path: &Path, stream: usize, v: &[u8]) { let (d, f) = shelf(path, stream); let _ = std::fs::create_dir_all(d); let _ = std::fs::write(f, v); }
+pub fn outline(path: &Path, stream: usize) -> Vec<u8> {
+    let (dir, file) = shelf(path, stream);
     if let Ok(v) = std::fs::read(&file) { return v; }
     let v = outtake_sound::listen::outline(path, stream, &|| false).unwrap_or_default();
     if v.len() > 500 { let _ = std::fs::create_dir_all(&dir); let _ = std::fs::write(file, &v); }

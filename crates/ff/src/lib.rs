@@ -10,6 +10,7 @@ mod hw;
 mod probe;
 mod read;
 mod sound;
+mod still;
 
 pub use enc::*;
 pub use frame::*;
@@ -17,6 +18,7 @@ pub use hw::*;
 pub use probe::*;
 pub use read::*;
 pub use sound::*;
+pub use still::*;
 
 use std::ffi::{CStr, CString, c_int};
 use std::path::Path;

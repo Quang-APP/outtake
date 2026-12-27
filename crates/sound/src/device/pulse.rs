@@ -1,6 +1,6 @@
 //! PulseAudio, and PipeWire which speaks the same language. A connection of its own for every stream, read on a thread of its own.
 
-use super::{Device, Gone, Hear, Play, Program, Running, Steps};
+use super::{Device, Gone, Hear, Play, Running, Slide, Steps, Whose, talks};
 use pulseaudio::protocol::{self as p, Command};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::CString;
@@ -139,7 +139,7 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 /// The sound server lets every program be heard alone. So all are gathered but this one, and the talk doesn't go round in circles.
-pub fn overhear(only: Option<Program>, mut f: Hear) -> Result<Running, String> {
+pub fn overhear(who: Whose, mut f: Hear) -> Result<Running, String> {
     struct End(Arc<AtomicBool>);
     impl Drop for End { fn drop(&mut self) { self.0.store(true, Relaxed); } }
     let (mut s, v, _) = open()?;
@@ -147,7 +147,7 @@ pub fn overhear(only: Option<Program>, mut f: Hear) -> Result<Running, String> {
     let end = End(stop.clone());
     std::thread::Builder::new().name("sound-tv".into()).spawn(move || {
         let pid = std::process::id();
-        let mut on: HashMap<u32, (Running, Arc<Mutex<VecDeque<f32>>>)> = HashMap::new();
+        let mut on: HashMap<u32, (Running, Arc<Mutex<Slide>>)> = HashMap::new();
         let begun = std::time::Instant::now();
         let mut n = 0u64;
         while !stop.load(Relaxed) {
@@ -156,31 +156,35 @@ pub fn overhear(only: Option<Program>, mut f: Hear) -> Result<Running, String> {
                 let word = |c: &p::ClientInfo, k| c.props.get(k).map(|x| String::from_utf8_lossy(x).trim_end_matches('\0').to_string());
                 let number = |c: &p::ClientInfo| word(c, p::Prop::ApplicationProcessId).and_then(|x| x.parse::<u32>().ok());
                 let own = |c: &p::ClientInfo| number(c) == Some(pid) || c.name.to_bytes() == b"Outtake";
-                let ok: Vec<u32> = match &only {
-                    None => l.iter().filter(|c| !own(c)).map(|c| c.index).collect(),
-                    Some(o) => {
+                let names = [p::Prop::ApplicationName, p::Prop::ApplicationProcessBinary];
+                let chats = |c: &p::ClientInfo| names.into_iter().any(|k| word(c, k).is_some_and(|w| talks(&w)));
+                let ok: Vec<u32> = match &who {
+                    Whose::All => l.iter().filter(|c| !own(c)).map(|c| c.index).collect(),
+                    Whose::Talk => l.iter().filter(|c| !own(c) && chats(c)).map(|c| c.index).collect(),
+                    Whose::Rest => l.iter().filter(|c| !own(c) && !chats(c)).map(|c| c.index).collect(),
+                    Whose::Only(o) => {
                         // A browser plays through a process that it started. In a sandbox the numbers differ, and only the name is left.
                         let tree: Vec<u32> = l.iter().filter(|c| !own(c) && number(c).is_some_and(|n| comes_from(n, o.pid))).map(|c| c.index).collect();
                         if tree.is_empty() { l.iter().filter(|c| !own(c) && [p::Prop::ApplicationName, p::Prop::ApplicationProcessBinary].into_iter().any(|k| word(c, k).is_some_and(|w| same(&w, &o.name)))).map(|c| c.index).collect() } else { tree }
                     }
                 };
                 let Ok(l) = ask::<p::SinkInputInfoList>(&mut s, v, Command::GetSinkInputInfoList) else { return };
-                let now: Vec<(u32, u32)> = l.into_iter().filter(|i| i.client_index.map_or(only.is_none(), |c| ok.contains(&c))).map(|i| (i.index, i.sink_index)).collect();
+                let now: Vec<(u32, u32)> = l.into_iter().filter(|i| i.client_index.map_or(matches!(who, Whose::All | Whose::Rest), |c| ok.contains(&c))).map(|i| (i.index, i.sink_index)).collect();
                 on.retain(|i, _| now.iter().any(|x| x.0 == *i));
                 for (i, sink) in now {
                     if on.contains_key(&i) { continue; }
                     let Ok(sinks) = ask::<p::SinkInfoList>(&mut s, v, Command::GetSinkInfoList) else { return };
                     let Some(from) = sinks.into_iter().find(|x| x.index == sink).and_then(|x| x.monitor_source_name) else { continue };
-                    let q: Arc<Mutex<VecDeque<f32>>> = Default::default();
+                    let q = Arc::new(Mutex::new(Slide::new(960)));
                     let q2 = q.clone();
-                    if let Ok(r) = record(&from.to_string_lossy(), Some(i), 2, Box::new(move |b| { let mut q = q2.lock().unwrap(); q.extend(b); while q.len() > 48_000 / 5 * 2 { q.pop_front(); } }), Box::new(|_| {})) { on.insert(i, (r, q)); }
+                    if let Ok(r) = record(&from.to_string_lossy(), Some(i), 2, Box::new(move |b| q2.lock().unwrap().push(b)), Box::new(|_| {})) { on.insert(i, (r, q)); }
                 }
             }
             let mut b = [0f32; 960];
+            let mut one = [0f32; 960];
             for (_, q) in on.values() {
-                let mut q = q.lock().unwrap();
-                // Two steps stay behind as a cushion.
-                if q.len() >= 960 * 2 { for (b, x) in b.iter_mut().zip(q.drain(..960)) { *b += x; } }
+                q.lock().unwrap().pull(&mut one);
+                for (b, x) in b.iter_mut().zip(&one) { *b += x; }
             }
             for x in &mut b { *x = x.clamp(-1.0, 1.0); }
             f(&b);

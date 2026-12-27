@@ -53,10 +53,12 @@ pub struct Packet(pub(crate) *mut sys::AVPacket);
 unsafe impl Send for Packet {}
 unsafe impl Sync for Packet {}
 impl Packet {
-    fn new() -> Packet { Packet(unsafe { sys::av_packet_alloc() }) }
+    pub(crate) fn new() -> Packet { Packet(unsafe { sys::av_packet_alloc() }) }
     pub fn key(&self) -> bool { unsafe { (*self.0).flags & sys::AV_PKT_FLAG_KEY as c_int != 0 } }
     pub fn len(&self) -> usize { unsafe { (*self.0).size as usize } }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
+    /// The loudest place of a packet of plain sound, as outlines keep it.
+    pub fn peak(&self) -> u8 { let b = unsafe { std::slice::from_raw_parts((*self.0).data, self.len()) }; let p = b.chunks_exact(2).fold(0u16, |a, x| a.max(i16::from_le_bytes([x[0], x[1]]).unsigned_abs())); ((p as f32 / 32767.0).min(1.0).powf(0.6) * 255.0) as u8 }
     pub fn pts(&self) -> i64 { unsafe { (*self.0).pts } }
     pub fn dts(&self) -> i64 { unsafe { (*self.0).dts } }
     /// Earlier by so much, in the units of its writer.
@@ -190,7 +192,8 @@ impl VideoOut {
     /// The length of one picture in the units of its packets.
     pub fn unit(&self) -> f64 { self.shape.fps.1 as f64 / self.shape.fps.0 as f64 }
 }
-impl Raw { fn own(self) -> Result<Raw> { unsafe { ok(sys::av_frame_make_writable(self.0))?; } Ok(self) } }
+impl Raw { /// Makes sure that nobody else sees what is changed.
+    pub fn own(self) -> Result<Raw> { unsafe { ok(sys::av_frame_make_writable(self.0))?; } Ok(self) } }
 /// Blue and red side by side become two planes.
 fn split(f: &Raw) -> Result<Raw> {
     let (w, h) = (f.get().width as usize, f.get().height as usize);
@@ -228,7 +231,7 @@ impl SoundOut {
             x.sample_fmt = if let Voice::Aac(b) = kind { x.bit_rate = b; sys::AV_SAMPLE_FMT_FLTP } else { sys::AV_SAMPLE_FMT_S16 };
             x.flags |= sys::AV_CODEC_FLAG_GLOBAL_HEADER as c_int;
             ok(sys::avcodec_open2(ctx.0, enc, null_mut()))?;
-            let step = if x.frame_size > 0 { x.frame_size as usize } else { 1024 };
+            let step = if x.frame_size > 0 { x.frame_size as usize } else { 480 };
             Ok(SoundOut { ctx, wait: vec![], n: 0, step, kind })
         }
     }

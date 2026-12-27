@@ -469,6 +469,8 @@ pub struct Bus {
     serial: u32,
     input: Vec<u8>,
     waiting: VecDeque<Message>,
+    /// Files that came along with messages.
+    pub files: VecDeque<std::os::fd::OwnedFd>,
 }
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -516,10 +518,17 @@ impl Bus {
             answer.push(byte[0]);
         }
         if !answer.starts_with(b"OK") {
-            return Err(io::Error::other("The message bus turned Strata away"));
+            return Err(io::Error::other("The message bus turned the app away"));
+        }
+        // Whether files may be passed on, which the screen needs. An old bus says no, and all else still works.
+        stream.write_all(b"NEGOTIATE_UNIX_FD\r\n")?;
+        answer.clear();
+        while !answer.ends_with(b"\r\n") && answer.len() < 512 {
+            stream.read_exact(&mut byte)?;
+            answer.push(byte[0]);
         }
         stream.write_all(b"BEGIN\r\n")?;
-        let mut bus = Bus { stream, serial: 0, input: Vec::new(), waiting: VecDeque::new() };
+        let mut bus = Bus { stream, serial: 0, input: Vec::new(), waiting: VecDeque::new(), files: VecDeque::new() };
         bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello", &[])?;
         Ok(bus)
     }
@@ -648,11 +657,42 @@ impl Bus {
                 return Err(error);
             }
             let mut chunk = [0; 4096];
-            match self.stream.read(&mut chunk)? {
+            match receive(&self.stream, &mut chunk, &mut self.files)? {
                 0 => return Err(io::ErrorKind::ConnectionReset.into()),
                 read => self.input.extend_from_slice(&chunk[..read]),
             }
         }
+    }
+}
+
+/// Reads, and keeps the files that were sent along.
+fn receive(stream: &UnixStream, into: &mut [u8], files: &mut VecDeque<std::os::fd::OwnedFd>) -> io::Result<usize> {
+    let mut control = [0u64; 32];
+    let mut part = libc::iovec { iov_base: into.as_mut_ptr().cast(), iov_len: into.len() };
+    // SAFETY: all of these are plain numbers and pointers, and zero is a good start for each.
+    let mut head: libc::msghdr = unsafe { std::mem::zeroed() };
+    head.msg_iov = &mut part;
+    head.msg_iovlen = 1;
+    head.msg_control = control.as_mut_ptr().cast();
+    head.msg_controllen = size_of_val(&control) as _;
+    // SAFETY: the buffers outlive the call; the kernel says how much of the control part it filled.
+    unsafe {
+        let n = libc::recvmsg(stream.as_raw_fd(), &mut head, libc::MSG_CMSG_CLOEXEC);
+        if n < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut at = libc::CMSG_FIRSTHDR(&head);
+        while !at.is_null() {
+            if (*at).cmsg_level == libc::SOL_SOCKET && (*at).cmsg_type == libc::SCM_RIGHTS {
+                let count = ((*at).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / size_of::<i32>();
+                for i in 0..count {
+                    let fd = (libc::CMSG_DATA(at) as *const i32).add(i).read_unaligned();
+                    files.push_back(<std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd));
+                }
+            }
+            at = libc::CMSG_NXTHDR(&head, at);
+        }
+        Ok(n as usize)
     }
 }
 

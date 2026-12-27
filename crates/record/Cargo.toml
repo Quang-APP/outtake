@@ -8,3 +8,17 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+outtake-ff.workspace = true
+outtake-core.workspace = true
+outtake-sound.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+libloading = "0.8"
+x11rb = { version = "0.14", default-features = false, features = ["shm", "randr", "xfixes", "xinput"] }
+
+[dev-dependencies]
+outtake-engine.workspace = true
+
+[target."cfg(target_os = \"linux\")".dev-dependencies]
+libc.workspace = true

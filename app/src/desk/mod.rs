@@ -1,6 +1,4 @@
 //! What the app asks of the desktop: folders, file windows, opening a folder.
-#[cfg(target_os = "linux")]
-pub mod dbus;
 use std::path::PathBuf;
 
 fn env(k: &str) -> Option<PathBuf> { std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from).filter(|p| p.is_absolute()) }
@@ -24,7 +22,7 @@ fn ask(a: &Ask) -> Vec<PathBuf> { portal(a).unwrap_or_else(|_| zenity(a)) }
 
 #[cfg(target_os = "linux")]
 fn portal(a: &Ask) -> std::io::Result<Vec<PathBuf>> {
-    use dbus::{Bus, Value as V};
+    use outtake_record::linux::dbus::{Bus, Value as V};
     use std::{io::Error, os::unix::ffi::{OsStrExt, OsStringExt}, time::Duration};
     let mut bus = Bus::session()?;
     let token = format!("{}{}", crate::brand::ID, std::process::id());
