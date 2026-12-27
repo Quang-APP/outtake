@@ -698,7 +698,7 @@ Fonts of this computer
 Phông có trên máy
 
 For
-Trong
+Kéo dài
 
 For at least
 Kéo dài ít nhất
@@ -986,7 +986,7 @@ Letter size
 Cỡ chữ
 
 Letters
-Chữ
+Chữ cái
 
 Level
 Mức
@@ -1010,7 +1010,7 @@ Line
 Đường thẳng
 
 Lines
-Đường kẻ
+Dòng
 
 Link
 Nối
@@ -1460,7 +1460,7 @@ Radio
 Radio
 
 Rainbow
-Cầu vồng
+Bảy sắc
 
 Reach
 Tầm với
@@ -1859,7 +1859,7 @@ Sticker edge
 Viền nhãn dán
 
 Still
-Đứng yên
+Yên
 
 Stop
 Dừng
@@ -2141,7 +2141,7 @@ Tint
 Ám màu
 
 To keep
-Phần giữ lại
+Bản lưu lâu dài
 
 To the cut before
 Tới vết cắt trước
@@ -2264,7 +2264,7 @@ Watching
 Xem lại
 
 Wave
-Gợn sóng
+Sóng
 
 What are we making today?
 Hôm nay mình làm gì?
@@ -2312,13 +2312,13 @@ With the mouse
 Với chuột
 
 Wobble
-Lắc lư
+Lắc
 
 Word by word
 Hiện từng chữ
 
 Words
-Từng từ
+Từ
 
 Working…
 Đang làm…

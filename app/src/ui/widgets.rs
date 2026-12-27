@@ -71,21 +71,29 @@ pub fn item_on(ui: &mut Ui, icon: Option<Icon>, text: &str, keys: &str, on: bool
 pub fn pick<T: PartialEq + Copy>(ui: &mut Ui, now: &mut T, all: &[(T, &str)], width: f32) -> bool {
     let (r, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
     ui.painter().rect_filled(r, 8.0, RAISED);
-    let w = (r.width() - 4.0) / all.len() as f32;
+    // Equal shares, unless a word needs more than its share: then what is left over is shared out.
+    let room = r.width() - 4.0;
+    let measure = |z: f32| -> Vec<f32> { all.iter().map(|a| ui.painter().layout_no_wrap(a.1.into(), bold(z), ON).size().x + 9.0).collect() };
+    let (mut z, mut need) = (12.0, measure(12.0));
+    if need.iter().sum::<f32>() > room { z = 11.0; need = measure(z); }
+    let (even, sum) = (room / all.len() as f32, need.iter().sum::<f32>());
+    let wide: Vec<f32> = if need.iter().all(|n| *n <= even) { vec![even; all.len()] } else if sum <= room { need.iter().map(|n| n + (room - sum) / all.len() as f32).collect() } else { need.iter().map(|n| n * room / sum).collect() };
+    let left = |i: usize| wide[..i].iter().sum::<f32>();
     let mut hit = false;
     let id = ui.next_auto_id();
     ui.skip_ahead_auto_ids(1);
     let at = all.iter().position(|a| a.0 == *now);
     if let Some(i) = at {
-        let x = ui.ctx().animate_value_with_time(id.with("x"), i as f32, 0.13);
-        ui.painter().rect_filled(Rect::from_min_size(r.min + vec2(2.0 + x * w, 2.0), vec2(w, r.height() - 4.0)), 6.5, ON);
+        let x = ui.ctx().animate_value_with_time(id.with("x"), left(i), 0.13);
+        let w = ui.ctx().animate_value_with_time(id.with("w"), wide[i], 0.13);
+        ui.painter().rect_filled(Rect::from_min_size(r.min + vec2(2.0 + x, 2.0), vec2(w, r.height() - 4.0)), 6.5, ON);
     }
     for (i, (v, name)) in all.iter().enumerate() {
-        let c = Rect::from_min_size(r.min + vec2(2.0 + i as f32 * w, 0.0), vec2(w, r.height()));
+        let c = Rect::from_min_size(r.min + vec2(2.0 + left(i), 0.0), vec2(wide[i], r.height()));
         let resp = ui.interact(c, id.with(i), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, Some(i) == at, *name));
         let col = if Some(i) == at { ON_TEXT } else if resp.hovered() { TEXT } else { DIM };
-        ui.painter().with_clip_rect(c).text(c.center(), Align2::CENTER_CENTER, name, if Some(i) == at { bold(12.0) } else { font(12.0) }, col);
+        ui.painter().with_clip_rect(c.intersect(ui.clip_rect())).text(c.center(), Align2::CENTER_CENTER, name, if Some(i) == at { bold(z) } else { font(z) }, col);
         if resp.clicked() && *now != *v { *now = *v; hit = true; }
     }
     hit

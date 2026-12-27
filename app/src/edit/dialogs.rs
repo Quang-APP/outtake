@@ -242,6 +242,6 @@ fn keys(ui: &mut Ui, w: f32) {
     let half = (w - 24.0) / 2.0;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 24.0;
-        for side in [[0, 3], [1, 2]] { ui.vertical(|ui| { ui.set_width(half); ui.spacing_mut().item_spacing = vec2(8.0, 4.0); for g in side { let (n, l) = KEYS[g]; title(ui, tr(n)); for (k, s) in l { let (r, _) = ui.allocate_exact_size(vec2(half, 22.0), Sense::hover()); let g = ui.painter().layout_no_wrap(i18n::find(k).into(), bold(11.0), TEXT); let b = Rect::from_min_size(r.min, vec2(g.size().x + 12.0, 20.0)); ui.painter().rect_filled(b, 5.0, RAISED); ui.painter().galley(b.center() - g.size() * 0.5, g, TEXT); ui.painter().text(pos2(r.left() + (b.width() + 9.0).max(118.0), r.center().y - 1.0), Align2::LEFT_CENTER, tr(s), font(12.5), DIM); } ui.add_space(8.0); } }); }
+        for side in [[0, 3], [1, 2]] { ui.vertical(|ui| { ui.set_width(half); ui.spacing_mut().item_spacing = vec2(8.0, 4.0); for g in side { let (n, l) = KEYS[g]; title(ui, tr(n)); for (k, s) in l { let (r, _) = ui.allocate_exact_size(vec2(half, 22.0), Sense::hover()); let g = ui.painter().layout_no_wrap((if *k == "Delete" { k } else { i18n::find(k) }).to_string(), bold(11.0), TEXT); let b = Rect::from_min_size(r.min, vec2(g.size().x + 12.0, 20.0)); ui.painter().rect_filled(b, 5.0, RAISED); ui.painter().galley(b.center() - g.size() * 0.5, g, TEXT); ui.painter().text(pos2(r.left() + (b.width() + 9.0).max(118.0), r.center().y - 1.0), Align2::LEFT_CENTER, tr(s), font(12.5), DIM); } ui.add_space(8.0); } }); }
     });
 }
