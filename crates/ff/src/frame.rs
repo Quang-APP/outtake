@@ -18,6 +18,7 @@ impl Raw {
     pub fn stride(&self, n: usize) -> usize { self.get().linesize[n].unsigned_abs() as usize }
     #[allow(clippy::mut_from_ref)]
     pub fn plane_mut(&mut self, n: usize, rows: usize) -> &mut [u8] { unsafe { std::slice::from_raw_parts_mut(self.get().data[n], self.stride(n) * rows) } }
+    pub fn pts(&self) -> i64 { self.get().pts }
     pub fn set_pts(&mut self, t: i64) { unsafe { (*self.0).pts = t } }
     pub fn again(&self) -> Raw { let f = Raw::new(); unsafe { sys::av_frame_ref(f.0, self.0); } f }
 }

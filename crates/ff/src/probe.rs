@@ -85,7 +85,22 @@ pub fn probe(p: &Path) -> Result<Probe> {
                 long = long.max(slong);
             }
         }
+        if let Some(p) = &mut picture && p.long <= 0 { p.long = long; }
         if picture.is_none() && sound.is_empty() { return err("there is no picture and no sound in this file"); }
         Ok(Probe { long, picture, sound, format })
     }
+}
+
+/// Whether a Matroska file ends before the place it says it ends at.
+pub fn cut_off(p: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(p) else { return false };
+    let real = f.metadata().map_or(0, |m| m.len());
+    let mut b = [0u8; 4096];
+    let n = f.read(&mut b).unwrap_or(0);
+    // The segment: its number, then its length in eight bytes. All ones means that nobody came back to write it.
+    let Some(i) = b[..n].windows(4).position(|w| w == [0x18, 0x53, 0x80, 0x67]) else { return false };
+    if i + 12 > n || b[i + 4] != 0x01 { return false; }
+    let len = u64::from_be_bytes(b[i + 4..i + 12].try_into().unwrap()) & 0x00ff_ffff_ffff_ffff;
+    len == 0x00ff_ffff_ffff_ffff || i as u64 + 12 + len > real + 1024
 }

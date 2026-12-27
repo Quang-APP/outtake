@@ -60,7 +60,7 @@ pub fn beats(path: &Path, stream: usize) -> Option<(f32, Vec<f64>)> {
     if on.len() < 200 { return None; }
     let w = (rate * 0.5) as usize;
     let mut run: f32 = on[..w].iter().sum();
-    let mean: Vec<f32> = (0..on.len()).map(|i| { if i + w < on.len() { run += on[i + w]; } if i > w { run -= on[i - w - 1]; } run / (2 * w) as f32 }).collect();
+    let mean: Vec<f32> = (0..on.len()).map(|i| { if i + w < on.len() { run += on[i + w]; } if i > w { run -= on[i - w - 1]; } run / ((i + w).min(on.len()) - i.saturating_sub(w)).max(1) as f32 }).collect();
     let on: Vec<f32> = on.iter().zip(&mean).map(|(a, m)| (a - m).max(0.0)).collect();
     // The distance at which it is most like itself, preferring a walking pace.
     let part = &on[..on.len().min((rate * 90.0) as usize)];
@@ -84,10 +84,9 @@ pub fn beats(path: &Path, stream: usize) -> Option<(f32, Vec<f64>)> {
     let mut v = vec![];
     while i != usize::MAX { v.push(i); i = from[i]; }
     v.reverse();
-    // What it only guessed at either end goes.
-    let real = v.iter().map(|i| on[*i]).sum::<f32>() / v.len() as f32 * 0.25;
+    // What it only guessed at the end goes.
+    let real = v.iter().map(|i| on[*i]).sum::<f32>() / v.len() as f32 * 0.5;
     while v.last().is_some_and(|i| on[*i] < real) { v.pop(); }
-    let lead = v.iter().position(|i| on[*i] >= real).unwrap_or(0);
-    let v = v[lead..].iter().map(|i| *i as f64 / rate as f64).collect();
+    let v = v.iter().map(|i| *i as f64 / rate as f64).collect();
     Some((best.1, v))
 }

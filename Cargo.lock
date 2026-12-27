@@ -901,6 +901,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "outtake-engine"
+version = "0.1.0"
+dependencies = [
+ "gif",
+ "libc",
+ "outtake-core",
+ "outtake-ff",
+ "outtake-render",
+ "outtake-sound",
+ "png",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "outtake-ff"
 version = "0.1.0"
 dependencies = [
