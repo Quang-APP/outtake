@@ -7,6 +7,15 @@ Rộng 1170, không tiếng, tối đa 12 giây
 1920 × 1080, 20 Mbit, what Steam asks for
 1920 × 1080, 20 Mbit, đúng yêu cầu của Steam
 
+A big moment
+Khoảnh khắc mạnh
+
+A good voice
+Giọng nói rõ
+
+A long recording in half a minute.
+Cả buổi quay gói trong nửa phút.
+
 A project from your disk
 Một dự án có sẵn trên máy
 
@@ -21,6 +30,9 @@ Chuyển cảnh cần hai clip nằm sát nhau
 
 Across
 Ngang
+
+Action
+Chuyển động
 
 Add an effect
 Thêm hiệu ứng
@@ -45,6 +57,9 @@ Thêm chữ
 
 Adjustment
 Lớp điều chỉnh
+
+After
+Sau
 
 Again
 Lặp lại
@@ -102,6 +117,12 @@ Ngược
 
 Beats a minute
 Nhịp mỗi phút
+
+Before
+Trước
+
+Before and after
+Trước và sau
 
 Behind everything
 Phía sau tất cả
@@ -217,11 +238,17 @@ Chọn một clip trước đã
 Choose a folder
 Chọn thư mục
 
+Choose a recording first
+Chọn một đoạn quay trước đã
+
 Choose something else…
 Chọn cái khác…
 
 Choose the track with the voice and switch on “Somebody speaks here”.
 Chọn lớp có giọng nói rồi bật “Có người nói ở đây”.
+
+Choose two clips: how it was, and how it is now
+Chọn hai clip: lúc trước và bây giờ
 
 Choose what to record
 Chọn thứ muốn quay
@@ -270,6 +297,9 @@ Khép khoảng trống này
 
 Closer and further
 Phóng to, thu nhỏ
+
+Closer, a shake, split colours and a hit, right at the playhead.
+Phóng gần, rung, tách màu và một tiếng đập, ngay tại đầu phát.
 
 Closing circle
 Vòng tròn khép
@@ -352,8 +382,14 @@ Tách nền
 Cut out by brightness
 Tách theo độ sáng
 
+Cut out the pauses
+Cắt khoảng lặng
+
 Cut the bright part
 Bỏ phần sáng
+
+Cut the chosen clips there too
+Cắt luôn clip đang chọn tại đó
 
 Cutting
 Cắt dựng
@@ -406,6 +442,9 @@ Discord và cuộc gọi khác
 Distance
 Khoảng cách
 
+Do it
+Làm luôn
+
 Don't save
 Không lưu
 
@@ -448,6 +487,9 @@ Nhân đôi
 Dusk
 Hoàng hôn
 
+Each
+Mỗi nhịp
+
 Echo
 Vang vọng
 
@@ -477,6 +519,12 @@ Even
 
 Even loudness
 Cân bằng độ to
+
+Every 2nd
+Cách 1 nhịp
+
+Every 4th
+Cách 3 nhịp
 
 Everything larger
 Phóng to giao diện
@@ -532,6 +580,9 @@ Tên phim
 Find it…
 Tìm lại…
 
+Finds the beat of the music, for cuts that fit.
+Tìm nhịp của nhạc để cắt cho khớp.
+
 Fisheye
 Mắt cá
 
@@ -550,6 +601,9 @@ Chớp sáng
 Flicker
 Nhấp nháy
 
+Follow
+Bám theo
+
 Font
 Phông chữ
 
@@ -558,6 +612,9 @@ Phông có trên máy
 
 For
 Trong
+
+For at least
+Kéo dài ít nhất
 
 For chats, forums and devlogs
 Cho chat, diễn đàn và devlog
@@ -618,6 +675,9 @@ Tỏa sáng
 
 Go on
 Tiếp tục
+
+Goes close to where you clicked while recording.
+Lại gần chỗ bạn bấm chuột lúc quay.
 
 Good
 Đẹp
@@ -694,6 +754,9 @@ Trúng đòn
 Holds the picture under the playhead for two seconds
 Giữ hình tại đầu phát trong hai giây
 
+How close
+Gần cỡ nào
+
 How good it looks
 Độ nét
 
@@ -768,6 +831,9 @@ Lớp
 
 Leave a copy behind
 Để lại một bản sao
+
+Leave the wide one as it is
+Giữ nguyên bản ngang
 
 Left
 Trái
@@ -868,8 +934,14 @@ Dòng tên phía dưới
 Make room for the clip
 Chừa chỗ cho clip
 
+Makes a short of it, and the picture follows what happens.
+Biến thành video short, khung hình bám theo chỗ đang diễn ra.
+
 Mark
 Đánh dấu
+
+Marks on the beat
+Đánh dấu theo nhịp
 
 Mask
 Mặt nạ
@@ -973,11 +1045,20 @@ Chưa cắm webcam
 No camera is connected
 Chưa cắm webcam
 
+No noise, even loudness, and the music steps back.
+Hết ồn, to nhỏ đều, nhạc tự nhỏ lại khi có người nói.
+
+No pause is long enough
+Không có khoảng lặng nào đủ dài
+
 No sound:
 Không có tiếng:
 
 Nobody answered the desktop's question
 Hộp hỏi của máy chưa được trả lời
+
+Nobody clicked in this part
+Đoạn này không có lần bấm chuột nào
 
 Noise
 Nhiễu
@@ -1017,6 +1098,9 @@ Lùi hoặc tới một khung hình
 
 One picture on
 Tới một khung hình
+
+Only recordings made with this app know where you clicked
+Chỉ video quay bằng app này mới biết bạn bấm chuột ở đâu
 
 Only the chosen clips
 Chỉ các clip đang chọn
@@ -1156,6 +1240,9 @@ Phát ngược
 Pocket console
 Máy chơi game cầm tay
 
+Pointer
+Con trỏ
+
 Pop
 Bật ra
 
@@ -1174,6 +1261,9 @@ Dự án
 Push
 Đẩy
 
+Put some music on the timeline first
+Đặt nhạc lên timeline trước đã
+
 Put the playhead on the clip first
 Đưa đầu phát lên clip trước đã
 
@@ -1185,6 +1275,9 @@ Chất lượng
 
 Quick swish
 Vút nhanh
+
+Quieter than
+Nhỏ hơn mức
 
 Quieter while somebody speaks
 Nhỏ lại khi có người nói
@@ -1591,6 +1684,9 @@ Xoáy
 Switch on “Keep the last moments” first
 Bật “Giữ lại khoảnh khắc vừa qua” trước đã
 
+Takes away every stretch in which nobody speaks.
+Bỏ hết những đoạn không ai nói.
+
 Tape stop
 Dừng băng
 
@@ -1675,6 +1771,9 @@ Màn hình không gửi hình
 The sound could not be written
 Không ghi được âm thanh
 
+The voice is clean now, and everything else steps back while somebody speaks
+Giọng nói đã sạch, mọi tiếng khác tự nhỏ lại khi có người nói
+
 The whole screen
 Cả màn hình
 
@@ -1684,8 +1783,14 @@ Cửa sổ đã đóng
 There is neither picture nor sound in this file
 Tệp này không có hình cũng không có tiếng
 
+There is no clear beat in it
+Nhạc này không có nhịp rõ
+
 There is no message bus here
 Không thấy D-Bus trên máy này
+
+There is no voice to listen to yet
+Chưa có giọng nói nào để nghe
 
 There is nothing on the timeline yet
 Timeline chưa có gì
@@ -1738,6 +1843,9 @@ TikTok, Shorts, Reels
 Tiles
 Lặp ô
 
+Timelapse
+Tua nhanh
+
 Times a second
 Lần mỗi giây
 
@@ -1761,6 +1869,9 @@ Về đầu hoặc cuối
 
 Tone
 Âm sắc
+
+Tools
+Công cụ
 
 Top
 Trên cùng
@@ -1791,6 +1902,9 @@ Tỉa và khép lại
 
 Turn
 Xoay
+
+Two clips in one picture, with a line that wanders across.
+Hai clip trong một khung hình, có vạch chạy qua lại.
 
 Two colours
 Hai màu
@@ -1882,6 +1996,9 @@ Vù
 Wide like a cinema
 Rộng như rạp phim
 
+Wide to vertical
+Ngang thành dọc
+
 Wide video
 Video ngang
 
@@ -1902,6 +2019,9 @@ Lắc lư
 
 Words
 Từng từ
+
+Working…
+Đang làm…
 
 Works. Uniforms are the sliders on the right, and can have keys.
 Chạy được. Uniform nằm thành thanh kéo bên phải và đặt được keyframe.
@@ -1942,6 +2062,9 @@ Zoom xuyên qua
 Zoom to the beat
 Zoom theo nhịp
 
+Zoom to the clicks
+Phóng vào chỗ bấm chuột
+
 about
 khoảng
 
@@ -1950,6 +2073,9 @@ ngang
 
 also works inside games
 bấm được cả khi đang chơi
+
+beats a minute
+nhịp mỗi phút
 
 clips
 clip
@@ -1990,6 +2116,9 @@ không thấy card đồ họa, CPU đang vẽ mọi thứ
 nothing was kept yet
 chưa giữ được gì
 
+pauses cut
+khoảng lặng đã cắt
+
 pictures per second
 khung hình mỗi giây
 
@@ -1998,6 +2127,9 @@ phát được ở mọi nơi
 
 right
 phải
+
+shorter
+ngắn hơn
 
 silent
 không tiếng
@@ -2010,3 +2142,6 @@ nhỏ nhất, cần card đồ họa đời mới
 
 sounds
 âm thanh
+
+zooms added
+chỗ phóng đã thêm

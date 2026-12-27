@@ -43,7 +43,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, open: f32) {
     let rail = Rect::from_min_size(r.min, vec2(RAIL, r.height()));
     let mut u = ui.new_child(egui::UiBuilder::new().id_salt("rail").max_rect(rail.shrink2(vec2(6.0, 8.0))).layout(egui::Layout::top_down(egui::Align::Center)));
     u.spacing_mut().item_spacing.y = 2.0;
-    for (t, i, n) in [(Tab::Media, FILM, "Media"), (Tab::Text, TYPE, "Text"), (Tab::Shapes, SHAPES, "Shapes"), (Tab::Effects, SPARKLES, "Effects"), (Tab::Cuts, BLEND, "Transitions"), (Tab::Sounds, MUSIC, "Sounds")] {
+    for (t, i, n) in [(Tab::Media, FILM, "Media"), (Tab::Text, TYPE, "Text"), (Tab::Shapes, SHAPES, "Shapes"), (Tab::Effects, SPARKLES, "Effects"), (Tab::Cuts, BLEND, "Transitions"), (Tab::Sounds, MUSIC, "Sounds"), (Tab::Tools, WAND, "Tools")] {
         let on = ed.tab == Some(t);
         let (b, resp) = u.allocate_exact_size(vec2(RAIL - 12.0, 50.0), Sense::click());
         let h = motion::ease(u.ctx(), resp.id.with("h"), resp.hovered(), 0.12);
@@ -59,7 +59,7 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, open: f32) {
     let last = Eid::unique("lib-tab");
     if let Some(t) = ed.tab { ui.data_mut(|d| d.insert_temp(last, t as u8)); }
     if open <= 0.01 { return; }
-    let t = ed.tab.unwrap_or(match ui.data(|d| d.get_temp::<u8>(last)).unwrap_or(0) { 1 => Tab::Text, 2 => Tab::Shapes, 3 => Tab::Effects, 4 => Tab::Cuts, 5 => Tab::Sounds, _ => Tab::Media });
+    let t = ed.tab.unwrap_or(match ui.data(|d| d.get_temp::<u8>(last)).unwrap_or(0) { 1 => Tab::Text, 2 => Tab::Shapes, 3 => Tab::Effects, 4 => Tab::Cuts, 5 => Tab::Sounds, 6 => Tab::Tools, _ => Tab::Media });
     let body = Rect::from_min_size(pos2(rail.right() + 1.0, r.top()), vec2(ed.set.library - 1.0, r.height()));
     let mut u = ui.new_child(egui::UiBuilder::new().id_salt(("shelf", t as u8)).max_rect(body));
     u.set_clip_rect(body.intersect(r));
@@ -68,9 +68,9 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, open: f32) {
     u.painter().vline(body.right() - 0.5, r.y_range(), Stroke::new(1.0, LINE));
     let inner = body.shrink2(vec2(12.0, 0.0)).translate(vec2(-10.0 * (1.0 - k), 0.0));
     let mut u = u.new_child(egui::UiBuilder::new().id_salt("in").max_rect(inner));
-    match t { Tab::Media => media(&mut u, ed), Tab::Text => text(&mut u, ed), Tab::Shapes => shapes(&mut u, ed), Tab::Effects => effects(&mut u, ed), Tab::Cuts => cuts(&mut u, ed), Tab::Sounds => sounds(&mut u, ed) }
+    match t { Tab::Media => media(&mut u, ed), Tab::Text => text(&mut u, ed), Tab::Shapes => shapes(&mut u, ed), Tab::Effects => effects(&mut u, ed), Tab::Cuts => cuts(&mut u, ed), Tab::Sounds => sounds(&mut u, ed), Tab::Tools => super::tools::show(&mut u, ed) }
 }
-fn head(ui: &mut Ui, s: &str) { ui.add_space(12.0); ui.label(egui::RichText::new(s).font(bold(15.0))); }
+pub fn head(ui: &mut Ui, s: &str) { ui.add_space(12.0); ui.label(egui::RichText::new(s).font(bold(15.0))); }
 fn search(ui: &mut Ui, id: &str) -> String {
     let id = Eid::unique(("search", id));
     let mut s: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();

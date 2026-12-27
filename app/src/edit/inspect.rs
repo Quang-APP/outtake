@@ -235,6 +235,8 @@ fn deg(v: f32) -> String { format!("{:.1}°", v).replace(".0°", "°") }
 fn px(v: f32) -> String { format!("{:.0}", v) }
 fn time(v: f32) -> String { format!("{v:.2} s") }
 fn spec<'a>(name: &'a str, from: f32, to: f32, show: &'a dyn Fn(f32) -> String, def: f32) -> Spec<'a> { Spec { name, min: from, max: to, from, to, show, per: 1.0, def } }
+/// A number without keys, for other panels.
+pub fn free(ui: &mut Ui, id: Eid, w: f32, v: f32, name: &str, from: f32, to: f32, def: f32, show: &dyn Fn(f32) -> String) -> Option<f32> { knob(ui, id, w, v, &spec(name, from, to, show, def)) }
 /// A number without keys.
 fn plain(ui: &mut Ui, id: impl std::hash::Hash, v: f32, s: &Spec) -> Option<f32> { knob(ui, Eid::unique(("plain", key(id))), W, v, s) }
 

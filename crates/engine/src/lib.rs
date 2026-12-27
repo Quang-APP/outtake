@@ -5,3 +5,4 @@ pub mod import;
 pub mod play;
 pub mod store;
 pub mod strips;
+pub mod tools;

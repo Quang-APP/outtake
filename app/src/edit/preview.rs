@@ -7,6 +7,8 @@ use outtake_core::fx::Kind;
 const BAR: f32 = 48.0;
 enum Pull { Move { base: Arc<Project>, from: Pos2 }, Size { base: Arc<Project>, from: Pos2 }, Turn { base: Arc<Project>, from: Pos2 }, Side { base: Arc<Project>, side: usize, from: Pos2 }, Point { base: Arc<Project>, fx: Id, n: u8 }, Pan(Vec2) }
 pub struct View { pub area: Option<Rect>, pic: Rect, pub full: bool, zoom: f32, pan: Vec2, tex: Option<(wgpu::Texture, egui::TextureId)>, last: Option<(usize, T, u32, u32)>, whole: bool, pull: Option<Pull>, guides: Vec<(bool, f32)>, slow: u8, beat: Option<Instant>, pace: f32, moved: Instant }
+impl View { /// The whole picture in sight again.
+    pub fn back(&mut self) { self.zoom = 0.0; self.pan = Vec2::ZERO; } }
 impl Default for View { fn default() -> Self { View { area: None, pic: Rect::NOTHING, full: false, zoom: 0.0, pan: Vec2::ZERO, tex: None, last: None, whole: false, pull: None, guides: vec![], slow: 0, beat: None, pace: 0.0, moved: Instant::now() } } }
 
 pub fn show(ui: &mut Ui, ed: &mut Editor, area: Rect, full: bool) {

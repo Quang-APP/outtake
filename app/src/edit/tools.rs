@@ -1,0 +1,244 @@
+//! The shelf of helpers. Each does a piece of editing in one go, and leaves ordinary keys and clips that can be changed or undone.
+use super::*;
+use crate::ui::{icons::*, theme::*, widgets::*};
+use egui::{Align2, Id as Eid, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use outtake_engine::tools;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+
+/// Work that goes on in the background, for one helper.
+pub struct Work { id: &'static str, done: Arc<AtomicU32>, stop: Arc<AtomicBool> }
+impl Work { pub fn id(&self) -> &'static str { self.id } }
+impl Drop for Work { fn drop(&mut self) { self.stop.store(true, Relaxed); } }
+pub type Then = Box<dyn FnOnce(&mut Editor) + Send>;
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Opts { below: f32, least: f32, follow: u8, apart: bool, zoom: f32, every: u8, cut: bool, length: f32 }
+impl Default for Opts { fn default() -> Opts { Opts { below: -38.0, least: 0.6, follow: 0, apart: true, zoom: 0.6, every: 1, cut: false, length: 30.0 } } }
+
+impl Editor {
+    /// Runs something slow beside the window, then does what it gives back.
+    pub fn work(&mut self, id: &'static str, f: impl FnOnce(&dyn Fn(f32), &dyn Fn() -> bool) -> Option<Then> + Send + 'static) {
+        let (done, stop) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
+        let (d, s, tx, wake) = (done.clone(), stop.clone(), self.tx.clone(), self.st.wake.clone());
+        self.works.push(Work { id, done, stop });
+        std::thread::spawn(move || {
+            let w = wake.clone();
+            let r = f(&|x| { let n = (x.clamp(0.0, 1.0) * 1000.0) as u32; if d.swap(n, Relaxed) != n { w(); } }, &|| s.load(Relaxed));
+            let _ = tx.send(News::Worked(id, if s.load(Relaxed) { None } else { r }));
+            wake();
+        });
+    }
+    /// The sounds in which somebody speaks: those that are chosen, else the tracks that say so, else the microphone, else all.
+    fn voices(&self) -> Vec<Id> {
+        let p = self.p();
+        let mine: Vec<Id> = p.tied(&self.sel).into_iter().filter(|i| p.clip(*i).is_some_and(|c| c.is_sound())).collect();
+        let named: Vec<Id> = mine.iter().copied().filter(|i| p.clip(*i).is_some_and(|c| c.name == "Mic")).collect();
+        if !named.is_empty() { return named; }
+        if !mine.is_empty() { return mine; }
+        let of = |f: &dyn Fn(&Track) -> bool| p.sounds.iter().filter(|t| f(t)).flat_map(|t| t.clips.iter().map(|c| c.id)).collect::<Vec<_>>();
+        let v = of(&|t| t.speech);
+        if !v.is_empty() { return v; }
+        let v: Vec<Id> = p.clips().filter(|c| c.is_sound() && c.name == "Mic").map(|c| c.id).collect();
+        if !v.is_empty() { return v; }
+        of(&|_| true)
+    }
+    fn pictures(&self) -> Vec<Arc<Clip>> { let p = self.p(); self.sel.iter().filter_map(|i| p.clip(*i)).filter(|c| !c.is_sound()).cloned().collect() }
+    /// The film that is chosen, or the lowest one under the playhead.
+    fn film(&self) -> Option<Arc<Clip>> { let p = self.p(); self.pictures().into_iter().find(|c| matches!(c.what, What::Film { .. })).or_else(|| p.pictures.iter().find_map(|t| t.at(self.t).map(|i| t.clips[i].clone()).filter(|c| matches!(c.what, What::Film { .. })))) }
+
+    fn cut_pauses(&mut self) {
+        let (p, ids, o) = (self.p().clone(), self.voices(), self.set.tools.clone());
+        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), false); return; }
+        self.work("pauses", move |tell, stop| {
+            let mut files: Vec<(Id, usize)> = ids.iter().filter_map(|i| match p.clip(*i)?.what { What::Sound { media, stream } => Some((media, stream)), _ => None }).collect();
+            files.sort_unstable();
+            files.dedup();
+            let mut all = std::collections::HashMap::new();
+            for (n, k) in files.iter().enumerate() { if stop() { return None; } tell(n as f32 / files.len() as f32 + 0.05); let path = PathBuf::from(&p.media(k.0)?.path); all.insert(*k, outtake_sound::listen::silences(&path, k.1, o.below, 0.05, 0.12).unwrap_or_default()); }
+            let v = tools::pauses(&p, &ids, from_secs(o.least as f64), &|m, s| all.get(&(m, s)).cloned().unwrap_or_default());
+            Some(Box::new(move |ed: &mut Editor| {
+                if v.is_empty() { ed.say(tr("No pause is long enough"), false); return; }
+                let sum: T = v.iter().map(|x| x.1 - x.0).sum();
+                ed.change(tr("Cut out the pauses"), None, |p| tools::cut_pauses(p, &v));
+                ed.say(format!("{} {}, {:.0} s {}", v.len(), tr("pauses cut"), secs(sum), tr("shorter")), false);
+            }) as Then)
+        });
+    }
+    fn stand_up(&mut self) {
+        let (p, o) = (self.p().clone(), self.set.tools.clone());
+        let films: Vec<Arc<Clip>> = p.pictures.iter().flat_map(|t| t.clips.iter()).filter(|c| matches!(c.what, What::Film { .. })).cloned().collect();
+        let takes: std::collections::HashMap<Id, Arc<Take>> = self.feed.takes.iter().map(|(k, v)| (*k, v.clone())).collect();
+        self.work("vertical", move |tell, stop| {
+            let mut paths = std::collections::HashMap::new();
+            let n = films.len().max(1) as f32;
+            for (i, c) in films.iter().enumerate() {
+                let Some(m) = c.what.media().and_then(|m| p.media(m)) else { continue };
+                let half = (9.0 / 16.0) / (m.w.max(1) as f32 / m.h.max(1) as f32) * 0.5;
+                let (a, z) = (us(c.from), us(c.from + c.span()));
+                let v: Vec<(i64, f32, f32)> = match (o.follow, takes.get(&m.id)) {
+                    (2, _) => vec![],
+                    (1, Some(t)) => t.path.iter().filter(|x| x.0 >= a && x.0 <= z).map(|x| (x.0, x.1, 1.0)).collect(),
+                    _ => tools::action(Path::new(&m.path), a, z, stop, &|x| tell((i as f32 + x) / n))?,
+                };
+                let v: Vec<(T, f32, f32)> = v.into_iter().map(|(t, x, k)| (tools::when(c, from_us(t)), x, k)).collect();
+                paths.insert(c.id, tools::calm(&v, half, c.long));
+            }
+            Some(Box::new(move |ed: &mut Editor| {
+                ed.change(tr("Wide to vertical"), None, |p| { tools::reshape(p, 1080, 1920, &paths); if o.apart && !p.name.ends_with("9:16") { p.name = format!("{} 9:16", p.name); } });
+                if o.apart && let Some(x) = &mut ed.open { x.path = None; }
+                ed.look.back();
+            }) as Then)
+        });
+    }
+    fn zoom_clicks(&mut self) {
+        let Some(c) = self.film() else { self.say(tr("Choose a recording first"), false); return };
+        let Some(t) = c.what.media().and_then(|m| self.feed.takes.get(&m)).cloned() else { self.say(tr("Only recordings made with this app know where you clicked"), false); return };
+        let (a, z) = (us(c.from), us(c.from + c.span()));
+        let clicks: Vec<(T, f32, f32)> = t.clicks.iter().filter(|k| k.0 >= a && k.0 < z).map(|k| { let (x, y) = if k.2 > 0.0 || k.3 > 0.0 { (k.2, k.3) } else { t.at(k.0).unwrap_or((0.5, 0.5)) }; (tools::when(&c, from_us(k.0)), x, y) }).collect();
+        let k = self.set.tools.zoom;
+        let n = self.change(tr("Zoom to the clicks"), None, |p| tools::zoom_to(p, c.id, &clicks, k));
+        self.sel = vec![c.id];
+        if n == 0 { self.say(tr("Nobody clicked in this part"), false); } else { self.say(format!("{n} {}", tr("zooms added")), false); }
+    }
+    fn beats(&mut self) {
+        let p = self.p().clone();
+        // The chosen sound, or the longest one that nobody speaks in.
+        let c = self.sel.iter().filter_map(|i| p.clip(*i)).find(|c| c.is_sound()).or_else(|| p.sounds.iter().filter(|t| !t.speech).flat_map(|t| &t.clips).max_by_key(|c| c.long)).cloned();
+        let Some(c) = c else { self.say(tr("Put some music on the timeline first"), false); return };
+        let What::Sound { media, stream } = c.what else { return };
+        let Some(path) = p.media(media).map(|m| PathBuf::from(&m.path)) else { return };
+        let o = self.set.tools.clone();
+        let cut: Vec<Id> = self.pictures().iter().map(|c| c.id).collect();
+        self.work("beats", move |tell, _| {
+            tell(0.3);
+            let r = outtake_sound::listen::beats(&path, stream);
+            Some(Box::new(move |ed: &mut Editor| {
+                let Some((bpm, v)) = r else { ed.say(tr("There is no clear beat in it"), false); return };
+                let v: Vec<T> = v.into_iter().step_by(o.every.max(1) as usize).map(from_secs).filter(|t| *t >= c.from && *t < c.from + c.span()).map(|t| ed.p().fps.snap(c.at + tools::when(&c, t))).collect();
+                ed.change(tr("Marks on the beat"), None, |p| {
+                    for t in &v { if !p.marks.iter().any(|m| m.t == *t) { p.marks.push(Mark { t: *t, name: String::new(), color: 6 }); } }
+                    p.marks.sort_by_key(|m| m.t);
+                    if o.cut { for t in &v { let ids: Vec<Id> = p.clips().filter(|c| c.at < *t && c.end() > *t && p.track_of(c.id).is_some_and(|k| p.pictures.iter().any(|x| x.id == k.id && x.clips.iter().any(|y| cut.contains(&y.id))))).map(|c| c.id).collect(); p.split(&p.tied(&ids), *t); } }
+                });
+                ed.say(format!("{} {}, {bpm:.0} {}", v.len(), tr("marks"), tr("beats a minute")), false);
+            }) as Then)
+        });
+    }
+    fn big_moment(&mut self) {
+        let p = self.p().clone();
+        let c = self.pictures().into_iter().find(|c| c.at <= self.t && c.end() > self.t).or_else(|| p.pictures.iter().find_map(|t| t.at(self.t).map(|i| t.clips[i].clone())));
+        let Some(c) = c else { self.say(tr("Put the playhead on the clip first"), false); return };
+        let t = self.t;
+        let sound = library::made_file("impact").and_then(|f| import::look(&f).ok());
+        self.change(tr("A big moment"), None, |p| { tools::punch(p, c.id, t - c.at); if let Some(m) = sound { let m = p.add_media(m); p.add_file(m, t, None, None); } });
+        self.sel = vec![c.id];
+    }
+    fn compare(&mut self) {
+        let mut v = self.pictures();
+        v.sort_by_key(|c| c.at);
+        if v.len() != 2 { self.say(tr("Choose two clips: how it was, and how it is now"), false); return; }
+        let id = self.change(tr("Before and after"), None, |p| tools::compare(p, v[0].id, v[1].id, [tr("Before"), tr("After")]));
+        self.sel = id.into_iter().collect();
+        self.go(v[0].at);
+    }
+    fn timelapse(&mut self) {
+        let Some(c) = self.film() else { self.say(tr("Choose a clip first"), false); return };
+        let want = self.set.tools.length;
+        let rate = (secs(c.span()) as f32 / want).max(1.0);
+        self.change(tr("Timelapse"), None, |p| { let other: Vec<Id> = p.tied(&[c.id]).into_iter().filter(|i| p.clip(*i).is_some_and(|c| c.is_sound())).collect(); p.remove(&other, false); p.pace(&[c.id], rate); });
+        self.sel = vec![c.id];
+        self.say(format!("{} {rate:.0}×", tr("Speed")), false);
+    }
+    fn good_voice(&mut self) {
+        let ids = self.voices();
+        if ids.is_empty() { self.say(tr("There is no voice to listen to yet"), false); return; }
+        self.change(tr("A good voice"), None, |p| {
+            for id in &ids { for (k, v) in [("denoise", 0.8), ("voice", 0.6), ("level", 0.6)] { let n = p.id(); if let Some(c) = p.clip_mut(*id) && !c.tone.fx.iter().any(|f| f.kind == k) { let mut f = Fx::new(n, k); f.p[0] = v.into(); c.tone.fx.push(f); } } }
+            let speech: Vec<Id> = p.sounds.iter().filter(|t| t.clips.iter().any(|c| ids.contains(&c.id))).map(|t| t.id).collect();
+            for t in p.sounds.iter_mut() { let s = speech.contains(&t.id); let t = Arc::make_mut(t); if s { t.speech = true; } else if t.duck == 0.0 { t.duck = 0.65; } }
+        });
+        self.say(tr("The voice is clean now, and everything else steps back while somebody speaks"), false);
+    }
+}
+
+type Card = (&'static str, Icon, egui::Color32, &'static str, &'static str);
+fn cards() -> [Card; 8] {
+    [("pauses", SCISSORS, FILMS, "Cut out the pauses", "Takes away every stretch in which nobody speaks."),
+     ("vertical", PHONE, WORDS, "Wide to vertical", "Makes a short of it, and the picture follows what happens."),
+     ("clicks", CLICKS, FIGURE, "Zoom to the clicks", "Goes close to where you clicked while recording."),
+     ("voice", SPEECH, SOUNDS, "A good voice", "No noise, even loudness, and the music steps back."),
+     ("beats", ACTIVITY, SOUNDS, "Marks on the beat", "Finds the beat of the music, for cuts that fit."),
+     ("moment", ZAP, REC, "A big moment", "Closer, a shake, split colours and a hit, right at the playhead."),
+     ("compare", COMPARE, STILL, "Before and after", "Two clips in one picture, with a line that wanders across."),
+     ("lapse", CLOCK, ADJUST, "Timelapse", "A long recording in half a minute.")]
+}
+pub fn names() -> Vec<&'static str> { cards().iter().flat_map(|c| [c.3, c.4]).collect() }
+pub fn show(ui: &mut Ui, ed: &mut Editor) {
+    library::head(ui, tr("Tools"));
+    ui.add_space(4.0);
+    let open_id = Eid::unique("tool-open");
+    let open: Option<&'static str> = ui.data(|d| d.get_temp(open_id)).unwrap_or(None);
+    let mut o = ed.set.tools.clone();
+    let mut go = None;
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        let w = ui.available_width() - 8.0;
+        for (id, icon, col, name, about) in cards() {
+            let busy = ed.works.iter().find(|w| w.id == id).map(|w| w.done.load(Relaxed) as f32 / 1000.0);
+            let k = motion::ease(ui.ctx(), Eid::unique(("tool", id)), open == Some(id), 0.2);
+            let top = ui.cursor().min;
+            let base = ui.painter().add(egui::Shape::Noop);
+            let g = ui.painter().layout(tr(about).into(), font(12.0), DIM, w - 62.0);
+            let (r, resp) = ui.allocate_exact_size(vec2(w, 36.0 + g.size().y), Sense::click());
+            let h = motion::ease(ui.ctx(), resp.id, resp.hovered(), 0.12);
+            let b = Rect::from_min_size(r.min + vec2(9.0, 10.0), Vec2::splat(34.0));
+            ui.painter().rect_filled(b, 9.0, col.gamma_multiply(0.24 + 0.12 * h));
+            icon.live(ui.painter(), &resp, b.center(), 17.0, false, col.lerp_to_gamma(egui::Color32::WHITE, 0.35));
+            ui.painter().text(pos2(r.left() + 54.0, r.top() + 17.0), Align2::LEFT_CENTER, tr(name), bold(13.0), TEXT);
+            ui.painter().galley(pos2(r.left() + 54.0, r.top() + 27.0), g, DIM);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(name)));
+            if resp.clicked() { ui.data_mut(|d| d.insert_temp(open_id, if open == Some(id) { None } else { Some(id) })); }
+            if k > 0.0 {
+                let body = egui::UiBuilder::new().id_salt(id).max_rect(Rect::from_min_size(pos2(r.left() + 10.0, r.bottom() + 2.0), vec2(w - 20.0, 400.0)));
+                let mut u = ui.new_child(body);
+                u.set_opacity(k);
+                u.set_clip_rect(u.clip_rect().intersect(Rect::from_min_max(top, pos2(r.right(), r.bottom() + 2.0 + ui.data(|d| d.get_temp::<f32>(Eid::unique(("tool-h", id)))).unwrap_or(0.0) * k))));
+                u.spacing_mut().item_spacing.y = 5.0;
+                options(&mut u, id, &mut o, w - 20.0);
+                if let Some(x) = busy {
+                    let (r, _) = u.allocate_exact_size(vec2(w - 20.0, 32.0), Sense::hover());
+                    u.painter().rect_filled(r, 9.0, HOVER);
+                    let f = if motion::calm() { x } else { u.ctx().animate_value_with_time(Eid::unique(("tool-p", id)), x, 0.2) };
+                    u.painter().with_clip_rect(Rect::from_min_size(r.min, vec2(r.width() * f, r.height())).intersect(u.clip_rect())).rect_filled(r, 9.0, col.gamma_multiply(0.7));
+                    u.painter().text(r.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, tr("Working…"), bold(12.5), TEXT);
+                    let x = u.interact(Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), Vec2::splat(24.0)), Eid::unique(("tool-x", id)), Sense::click()).on_hover_text(tr("Stop"));
+                    X.live(u.painter(), &x, pos2(r.right() - 16.0, r.center().y), 14.0, false, TEXT);
+                    if x.clicked() { ed.works.retain(|w| w.id != id); }
+                } else if button_w(&mut u, None, tr("Do it"), true, Some(w - 20.0)).clicked() { go = Some(id); }
+                let high = u.min_rect().height() + 12.0;
+                ui.data_mut(|d| d.insert_temp(Eid::unique(("tool-h", id)), high));
+                ui.allocate_space(vec2(w, high * k - 4.0));
+            }
+            let all = Rect::from_min_max(top, pos2(top.x + w, ui.cursor().min.y - 6.0 + 2.0));
+            ui.painter().set(base, egui::Shape::Vec(vec![egui::Shape::rect_filled(all, 11.0, RAISED.gamma_multiply(0.55 + 0.35 * h.max(k))), egui::Shape::rect_stroke(all, 11.0, Stroke::new(1.0, LINE.lerp_to_gamma(HOVER, k)), StrokeKind::Inside)]));
+        }
+        ui.add_space(12.0);
+    });
+    if o != ed.set.tools { ed.set.tools = o; }
+    match go { Some("pauses") => ed.cut_pauses(), Some("vertical") => ed.stand_up(), Some("clicks") => ed.zoom_clicks(), Some("beats") => ed.beats(), Some("moment") => ed.big_moment(), Some("compare") => ed.compare(), Some("lapse") => ed.timelapse(), Some("voice") => ed.good_voice(), _ => {} }
+}
+fn options(ui: &mut Ui, id: &str, o: &mut Opts, w: f32) {
+    let db = |v: f32| format!("{v:.0} dB");
+    let sec = |v: f32| format!("{v:.1} s");
+    let pct = |v: f32| format!("{:.0}%", v * 100.0);
+    let whole = |v: f32| format!("{v:.0} s");
+    match id {
+        "pauses" => { slide(ui, w, &mut o.below, tr("Quieter than"), -60.0, -15.0, -38.0, &db); slide(ui, w, &mut o.least, tr("For at least"), 0.2, 3.0, 0.6, &sec); }
+        "vertical" => { note(ui, tr("Follow")); pick(ui, &mut o.follow, &[(0, tr("Action")), (1, tr("Pointer")), (2, tr("Middle"))], w); toggle(ui, &mut o.apart, tr("Leave the wide one as it is")); }
+        "clicks" => slide(ui, w, &mut o.zoom, tr("How close"), 0.2, 2.0, 0.6, &pct),
+        "beats" => { pick(ui, &mut o.every, &[(1, tr("Each")), (2, tr("Every 2nd")), (4, tr("Every 4th"))], w); toggle(ui, &mut o.cut, tr("Cut the chosen clips there too")); }
+        "lapse" => slide(ui, w, &mut o.length, tr("Length"), 5.0, 180.0, 30.0, &whole),
+        _ => {}
+    }
+}
+fn slide(ui: &mut Ui, w: f32, v: &mut f32, name: &str, a: f32, z: f32, def: f32, show: &dyn Fn(f32) -> String) { if let Some(n) = inspect::free(ui, Eid::unique(("tool", name.to_string())), w, *v, name, a, z, def, show) { *v = n; } }

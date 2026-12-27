@@ -46,6 +46,7 @@ pub struct Media {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub take: Option<String>,
 }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct Voice { pub stream: usize, pub name: String }
 impl Media {
     pub fn name(&self) -> &str { let n = self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path); n.rsplit_once('.').map_or(n, |x| x.0) }

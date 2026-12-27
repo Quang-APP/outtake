@@ -8,6 +8,7 @@ pub mod library;
 pub mod preview;
 pub mod tiles;
 pub mod timeline;
+pub mod tools;
 
 use crate::{brand, desk, i18n::{self, tr}, settings::Settings, shell::{Face, Stage, Win}, ui::{motion, theme::*, widgets::*}};
 use egui::{Align2, Id as Eid, Key, Order, Pos2, Rect, pos2, vec2};
@@ -18,7 +19,7 @@ use std::{collections::HashMap, path::{Path, PathBuf}, sync::{Arc, mpsc}, time::
 
 pub struct Step { pub name: String, pub p: Arc<Project>, pub sel: Vec<Id> }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tab { Media, Text, Shapes, Effects, Cuts, Sounds }
+pub enum Tab { Media, Text, Shapes, Effects, Cuts, Sounds, Tools }
 /// A single place on the timeline that is chosen besides clips.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Spot { None, /// The transition into this clip.
@@ -34,7 +35,7 @@ pub enum Goal { /// Only onto the shelf.
     Mend(Id) }
 #[derive(Clone, Debug)]
 pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder }
-enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>) }
+enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>), Worked(&'static str, Option<tools::Then>) }
 
 pub enum Dialog { Export(Box<dialogs::Export>), Settings, Keys, Unsaved(After), New, Lost }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -49,7 +50,7 @@ pub struct Editor {
     pub clip_board: Vec<(Id, Clip)>, pub fx_board: Option<Clip>, last: Option<(u64, Instant)>, held: bool, jumped: bool,
     pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
     pub focus_fx: bool, front: bool, /// The shader that is being written: its clip and its effect.
-    pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64,
+    pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -82,7 +83,7 @@ impl Editor {
         let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
         Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, st,
+            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], st,
         }
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
@@ -298,6 +299,7 @@ impl Editor {
         while let Ok(n) = self.rx.try_recv() {
             match n {
                 News::Said(s) => { self.front = true; if let Some(f) = s.strip_prefix("take ") { self.dropped(vec![f.into()], None); } }
+                News::Worked(id, then) => { self.works.retain(|w| w.id() != id); if let Some(f) = then && self.open.is_some() { f(self); } }
                 News::Read => self.busy = self.busy.saturating_sub(1),
                 News::Found(Err((f, e)), _) => self.say(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e)), true),
                 News::Found(Ok(f), g) => { if self.open.is_some() { self.arrived(f, g); } }
