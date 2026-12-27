@@ -1,0 +1,136 @@
+clapperboard
+film
+type TYPE
+shapes
+sparkles
+blend
+music
+captions
+layout-template TEMPLATE
+magnet
+scissors
+play
+pause
+skip-back
+skip-forward
+step-back
+step-forward
+volume-2 VOLUME
+volume-1 VOLUME_LOW
+volume-x MUTE
+circle
+monitor
+app-window WINDOW
+webcam
+mic
+mic-off
+gamepad-2 GAME
+keyboard
+mouse-pointer-click CLICKS
+bookmark MARK
+flag
+diamond
+spline CURVE
+gauge
+zoom-in
+zoom-out
+maximize-2 FULL
+minimize-2 UNFULL
+timer
+trash-2 TRASH
+split
+link
+unlink
+lock
+lock-open UNLOCK
+eye
+eye-off
+headphones
+upload EXPORT
+download
+folder-open FOLDER
+file-plus NEW
+plus
+minus
+x
+check
+chevron-down DOWN
+chevron-up UP
+chevron-right RIGHT
+chevron-left LEFT
+ellipsis DOTS
+undo-2 UNDO
+redo-2 REDO
+save
+settings
+languages
+search
+image
+sun
+palette
+layers
+crop
+sliders-horizontal TUNE
+move
+rotate-cw ROTATE
+rotate-ccw RESET
+flip-horizontal-2 MIRROR
+activity
+audio-lines SOUND
+triangle-alert WARNING
+history RECENT
+copy
+square MAXIMIZE
+rectangle-horizontal WIDE
+rectangle-vertical TALL
+smartphone PHONE
+crosshair
+scan FIT
+wand-sparkles WAND
+star
+arrow-right ARROW
+hard-drive DISK
+cpu
+camera
+rewind
+repeat
+rabbit
+align-left
+align-center
+align-right
+zap
+refresh-cw SYNC
+circle-question-mark QUESTION
+menu
+grip-vertical GRIP
+code
+droplets
+tv
+target
+panel-right SIDE_PANEL
+clock
+mouse-pointer-2 POINTER
+square-dashed SELECT
+pen-tool PEN
+images
+proportions
+subtitles
+percent
+external-link OUTSIDE
+circle-play
+circle-stop STOP
+circle-dot RECORD
+picture-in-picture-2 PIP
+git-compare-arrows COMPARE
+speech
+smile
+waves
+aperture
+fast-forward FORWARD
+arrow-left-to-line TO_LEFT
+arrow-right-to-line TO_RIGHT
+fold-horizontal CLOSE_GAP
+circle-slash-2 EMPTY
+bold
+user
+lightbulb IDEA

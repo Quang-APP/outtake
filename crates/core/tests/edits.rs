@@ -33,8 +33,8 @@ fn a_thousand_random_changes_keep_the_timeline_sound() {
             match d.n(17) {
                 0 | 1 => { let at = d.t(40 * SEC); p.add_file(m[d.n(3) as usize], at, None, None); }
                 2 | 3 => { let t = d.t(40 * SEC); p.split(&ids, t); }
-                4 | 5 => { let by = d.t(20 * SEC) - 10 * SEC; let k = d.n(5) as i32 - 2; p.shove(&tied, by, k, false); }
-                6 => { let by = d.t(20 * SEC) - 10 * SEC; p.shove(&tied, by, 0, true); }
+                4 | 5 => { let by = d.t(20 * SEC) - 10 * SEC; let k = d.n(5) as i32 - 2; p.shove(&tied, by, [k, d.n(3) as i32 - 1], false); }
+                6 => { let by = d.t(20 * SEC) - 10 * SEC; p.shove(&tied, by, [0, 0], true); }
                 7 | 8 => { let by = d.t(6 * SEC) - 3 * SEC; let l = d.n(2) == 0; p.trim(&tied, l, by, false); }
                 9 => { let by = d.t(6 * SEC) - 3 * SEC; let l = d.n(2) == 0; p.trim(&tied, l, by, true); }
                 10 => p.remove(&tied, d.n(2) == 0),

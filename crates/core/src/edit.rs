@@ -107,7 +107,8 @@ impl Project {
         for t in self.tracks().filter(|t| !t.locked) {
             if let Some(i) = t.clips.iter().position(|c| c.at >= b) { by = by.min(t.clips[i].at - if i > 0 { t.clips[i - 1].end() } else { 0 }); }
         }
-        if by <= 0 { return 0; }
+        // All or nothing: half a gap closed would only be confusing.
+        if by < b - a { return 0; }
         self.shift(b, -by);
         by
     }
@@ -115,9 +116,9 @@ impl Project {
         for t in self.lists().into_iter().flatten() { if !t.locked && t.clips.iter().any(|c| c.at >= from) { for c in &mut Arc::make_mut(t).clips { if c.at >= from { Arc::make_mut(c).at += by; } } } }
         for m in &mut self.marks { if m.t >= from { m.t = (m.t + by).max(0); } }
     }
-    /// Makes room at a time: what comes later moves right, what lies across is cut.
-    pub fn open(&mut self, at: T, long: T) {
-        let ids: Vec<Id> = self.tracks().filter(|t| !t.locked).flat_map(|t| &t.clips).filter(|c| c.at < at && c.end() > at).map(|c| c.id).collect();
+    /// Makes room at a time: what comes later moves right. What lies across is cut on the tracks that need the room, and with it what is linked. Music and titles elsewhere stay whole.
+    pub fn open(&mut self, at: T, long: T, on: &[Id]) {
+        let ids: Vec<Id> = self.tracks().filter(|t| !t.locked).flat_map(|t| t.clips.iter().filter(|c| c.at < at && c.end() > at && (c.link != 0 || on.contains(&t.id)))).map(|c| c.id).collect();
         self.split(&ids, at);
         self.shift(at, long);
     }
@@ -155,12 +156,12 @@ impl Project {
         out
     }
 
-    /// Moves clips by a time and a number of tracks (up is positive for pictures, down for sounds). Where there is no room they go to the next free track.
-    pub fn shove(&mut self, ids: &[Id], by: T, tracks: i32, insert: bool) {
+    /// Moves clips by a time and a number of tracks, for pictures (up is positive) and for sounds (down is). Where there is no room they go to the next free track.
+    pub fn shove(&mut self, ids: &[Id], by: T, tracks: [i32; 2], insert: bool) {
         let ids = self.open_ones(ids);
         let first = self.clips().filter(|c| ids.contains(&c.id)).map(|c| c.at).min().unwrap_or(0);
         let by = by.max(-first);
-        if ids.is_empty() || by == 0 && tracks == 0 { return; }
+        if ids.is_empty() || by == 0 && tracks == [0, 0] { return; }
         let mut gone = self.take(&ids);
         gone.sort_by_key(|(_, c)| c.at);
         if insert {
@@ -170,14 +171,15 @@ impl Project {
             // First the hole it leaves closes, then a new one opens.
             let shut = if r.len() == 1 { self.close(was.0, was.1) } else { 0 };
             let a2 = if a > was.0 { a - shut.min(a - was.0) } else { a };
-            self.open(a2, b - a);
+            let on: Vec<Id> = gone.iter().filter_map(|(t, c)| { let s = c.is_sound(); let l = if s { &self.sounds } else { &self.pictures }; let i = l.iter().position(|x| x.id == *t)? as i32 + tracks[s as usize]; l.get(i.max(0) as usize).map(|t| t.id) }).collect();
+            self.open(a2, b - a, &on);
             for (_, c) in &mut gone { c.at += a2 - first; }
         } else { for (_, c) in &mut gone { c.at += by; } }
         // The one that is pulled lays down first, so that it gets the track under the pointer.
         for (t, c) in gone {
             let sound = c.is_sound();
             let list = if sound { &self.sounds } else { &self.pictures };
-            let i = list.iter().position(|x| x.id == t).unwrap_or(0) as i32 + tracks;
+            let i = list.iter().position(|x| x.id == t).unwrap_or(0) as i32 + tracks[sound as usize];
             // Pulled out past the last one: a new track.
             while i >= if sound { self.sounds.len() } else { self.pictures.len() } as i32 && i < 64 { self.add_track(sound, usize::MAX); }
             let list = if sound { &self.sounds } else { &self.pictures };

@@ -85,7 +85,7 @@ impl What {
 pub enum Figure { Box, Oval, Star, Heart, Arrow, Burst, Bubble, Ring, Line, Triangle }
 impl Figure {
     pub const ALL: [Figure; 10] = [Figure::Box, Figure::Oval, Figure::Ring, Figure::Arrow, Figure::Line, Figure::Triangle, Figure::Star, Figure::Burst, Figure::Bubble, Figure::Heart];
-    pub fn name(self) -> &'static str { match self { Figure::Box => "Box", Figure::Oval => "Circle", Figure::Star => "Star", Figure::Heart => "Heart", Figure::Arrow => "Arrow", Figure::Burst => "Burst", Figure::Bubble => "Speech bubble", Figure::Ring => "Ring", Figure::Line => "Line", Figure::Triangle => "Triangle" } }
+    pub fn name(self) -> &'static str { match self { Figure::Box => "Box", Figure::Oval => "Circle", Figure::Star => "Star", Figure::Heart => "Heart", Figure::Arrow => "Arrow", Figure::Burst => "Burst", Figure::Bubble => "Bubble", Figure::Ring => "Ring", Figure::Line => "Line", Figure::Triangle => "Triangle" } }
 }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Shape { pub figure: Figure, /// Heights of the picture.

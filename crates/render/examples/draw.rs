@@ -1,0 +1,2 @@
+//! Draws an SVG:  draw <file> <pixels> <out.png>
+fn main() { let a: Vec<String> = std::env::args().collect(); let i = outtake_render::raster::vector(&std::fs::read(&a[1]).unwrap(), a[2].parse().unwrap()).unwrap(); let f = std::fs::File::create(&a[3]).unwrap(); let mut e = png::Encoder::new(f, i.w, i.h); e.set_color(png::ColorType::Rgba); e.write_header().unwrap().write_image_data(&i.data).unwrap(); }

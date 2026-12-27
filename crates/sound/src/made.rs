@@ -20,9 +20,73 @@ fn band(x: Mono, hz: impl Fn(f32) -> f32, q: f32) -> Mono { let mut f = Biquad::
 fn low(x: Mono, hz: impl Fn(f32) -> f32) -> Mono { let mut f = Biquad::default(); let mut o = Vec::with_capacity(x.len()); for (n, c) in x.chunks(64).enumerate() { let mut b: Vec<f32> = c.iter().flat_map(|s| [*s, 0.0]).collect(); f.low(hz(n as f32 * 64.0 / RATE as f32), 0.8).run(&mut b); o.extend(b.iter().step_by(2)); } o }
 fn drive(x: Mono, k: f32) -> Mono { x.into_iter().map(|s| (s * k).tanh()).collect() }
 
+fn midi(n: i32) -> f32 { 440.0 * 2f32.powf((n - 69) as f32 / 12.0) }
+/// A note that is plucked and one that swells.
+fn pluck(n: i32, secs: f32, k: f32, shape: fn(f32) -> f32) -> Mono { let hz = midi(n); tone(secs, move |_| hz, shape, move |t| fall(t, k) * ((secs - t) * 60.0).min(1.0)) }
+fn swell(n: i32, secs: f32) -> Mono { let hz = midi(n); let a = tone(secs, move |t| hz * (1.0 + 0.0025 * (t * 5.1).sin()), tri, move |t| (t * 2.2).min(1.0) * ((secs - t) * 2.0).min(1.0)); let b = tone(secs, move |_| hz * 1.004, sin, move |t| (t * 1.6).min(1.0) * ((secs - t) * 2.0).min(1.0)); a.into_iter().zip(b).map(|(a, b)| a * 0.35 + b * 0.5).collect() }
+fn kick() -> Mono { tone(0.32, |t| 46.0 + 130.0 * (-t * 38.0).exp(), sin, |t| fall(t, 9.0)) }
+fn clap(seed: u32) -> Mono { let mut a = band(noise(0.16, seed, |t| fall(t, 26.0)), |_| 1700.0, 1.8); add(&mut a, band(noise(0.05, seed + 1, |t| fall(t, 90.0)), |_| 2200.0, 1.6), 0.0, 0.8); a }
+fn hat(seed: u32) -> Mono { let mut l = 0.0; noise(0.05, seed, |t| fall(t, 85.0)).into_iter().map(|s| { let o = s - l; l = s; o * 0.5 }).collect() }
+/// Comes back quieter, a few times: a little room for dry notes.
+fn echoes(x: Mono, gap: f32, k: f32) -> Mono { let mut o = x.clone(); let mut g = k; for i in 1..5 { add(&mut o, x.clone(), gap * i as f32, g); g *= k; } o }
+/// The end goes on at the start, so that the tune can be laid end to end.
+fn ring(mut x: Mono, secs: f32) -> Mono { let n = (secs * RATE as f32) as usize; let rest = x.split_off(n.min(x.len())); for (i, s) in rest.into_iter().enumerate() { if i < n { x[i] += s; } } x.resize(n, 0.0); x }
+/// Four chords, four bars each half: bass note and the notes above.
+const SEA: [(i32, [i32; 4]); 4] = [(45, [57, 60, 64, 71]), (41, [57, 60, 65, 69]), (48, [55, 60, 64, 71]), (43, [55, 59, 62, 69])];
+fn harbour() -> Mono {
+    let bar = 60.0 / 84.0 * 4.0;
+    let (mut pad, mut top, mut low_) = (vec![], vec![], vec![]);
+    for b in 0..12 {
+        let (bass, ch) = SEA[b % 4];
+        let at = b as f32 * bar;
+        for n in ch { add(&mut pad, swell(n, bar * 1.25), at, 0.16); }
+        add(&mut low_, pluck(bass, bar, 1.1, tri), at, 0.5);
+        if b >= 2 { for (i, k) in [0, 2, 1, 3, 2, 1, 3, 2].into_iter().enumerate() { if (b * 5 + i * 3) % 7 != 0 { add(&mut top, pluck(ch[k] + 12, 0.9, 5.0, sin), at + bar / 8.0 * i as f32, 0.24); } } }
+        if b >= 4 { for i in 0..4 { add(&mut low_, kick(), at + bar / 4.0 * i as f32, if i % 2 == 0 { 0.42 } else { 0.0 }); if i % 2 == 1 { add(&mut low_, clap(300 + (b * 4 + i) as u32), at + bar / 4.0 * i as f32, 0.12); } } }
+    }
+    let mut x = pad;
+    add(&mut x, echoes(top, bar / 8.0 * 3.0, 0.42), 0.0, 1.0);
+    add(&mut x, low_, 0.0, 1.0);
+    drive(ring(low(x, |_| 6500.0), bar * 12.0), 0.9)
+}
+fn run() -> Mono {
+    let bar = 2.0;
+    let chords: [(i32, [i32; 4]); 4] = [(36, [60, 64, 67, 72]), (43, [59, 62, 67, 71]), (45, [57, 60, 64, 69]), (41, [57, 60, 65, 69])];
+    let tune = [72, 0, 76, 79, 0, 76, 74, 0, 74, 0, 71, 74, 0, 79, 0, 0, 72, 0, 76, 81, 0, 79, 76, 0, 77, 0, 76, 74, 72, 0, 74, 0];
+    let mut x = vec![];
+    for b in 0..16 {
+        let (bass, ch) = chords[b % 4];
+        let at = b as f32 * bar;
+        for i in 0..8 { add(&mut x, pluck(bass + if i % 2 == 1 { 12 } else { 0 }, 0.24, 7.0, tri), at + 0.25 * i as f32, 0.62); }
+        for i in 0..16 { if b >= 4 || i % 2 == 0 { add(&mut x, pluck(ch[i % 4], 0.12, 16.0, square), at + 0.125 * i as f32, 0.13); } }
+        if b >= 4 { for i in 0..8 { let n = tune[(b % 4) * 8 + i]; if n > 0 { add(&mut x, pluck(n, 0.3, 6.0, square), at + 0.25 * i as f32, 0.27); } } }
+        if b >= 2 { for i in 0..4 { add(&mut x, kick(), at + 0.5 * i as f32, if i % 2 == 0 { 0.9 } else { 0.0 }); if i % 2 == 1 { add(&mut x, clap(500 + (b * 4 + i) as u32), at + 0.5 * i as f32, 0.55); } } for i in 0..8 { add(&mut x, hat(700 + (b * 8 + i) as u32), at + 0.25 * i as f32 + 0.125, 0.5); } }
+    }
+    drive(ring(x, bar * 16.0), 1.1)
+}
+fn storm() -> Mono {
+    let bar = 2.0;
+    let roots = [38, 38, 34, 36];
+    let mut x = vec![];
+    for b in 0..16 {
+        let r = roots[b % 4];
+        let at = b as f32 * bar;
+        let open = 350.0 + 1900.0 * (b as f32 / 15.0);
+        for i in 0..16 { if [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1][i] == 1 { let k = if i % 4 == 0 { 0.0 } else { 0.5 }; add(&mut x, low(pluck(r, 0.16, 9.0, saw), move |_| open), at + 0.125 * i as f32, 0.45 + 0.2 * k); } }
+        for n in [r + 24, r + 31, r + 36] { add(&mut x, low(swell(n, bar * 1.1), |_| 2600.0), at, 0.11); }
+        if b >= 2 { for i in 0..4 { add(&mut x, kick(), at + 0.5 * i as f32, 1.0); } }
+        if b >= 4 { for i in [1, 3] { add(&mut x, clap(900 + (b * 4 + i) as u32), at + 0.5 * i as f32, 0.6); } for i in 0..4 { add(&mut x, hat(1100 + (b * 4 + i) as u32), at + 0.5 * i as f32 + 0.25, 0.8); } }
+        if b >= 8 { for (i, n) in [0, 12, 7, 12, 10, 7, 3, 7].into_iter().enumerate() { add(&mut x, pluck(r + 36 + n, 0.3, 8.0, saw), at + 0.25 * i as f32, 0.1); } }
+    }
+    drive(ring(x, bar * 16.0), 1.3)
+}
+
 pub struct Made { pub id: &'static str, pub name: &'static str, pub group: &'static str, make: fn() -> Mono }
 const fn m(id: &'static str, name: &'static str, group: &'static str, make: fn() -> Mono) -> Made { Made { id, name, group, make } }
 pub const ALL: &[Made] = &[
+    m("harbour", "Harbour lights", "Music", harbour),
+    m("run", "Pixel run", "Music", run),
+    m("storm", "Storm warning", "Music", storm),
     m("boom", "Deep boom", "Funny", || { let mut a = tone(2.2, |t| 58.0 + 90.0 * (-t * 26.0).exp(), sin, |t| fall(t, 2.0)); add(&mut a, low(noise(0.25, 7, |t| fall(t, 22.0)), |_| 900.0), 0.0, 0.7); add(&mut a, tone(1.4, |_| 87.0, sin, |t| fall(t, 3.2)), 0.0, 0.35); drive(a, 2.2) }),
     m("boing", "Boing", "Funny", || tone(0.95, |t| 210.0 + 130.0 * (t * 58.0).sin() * (-t * 2.4).exp() + 120.0 * t, |p| sin(p) * 0.8 + tri(p) * 0.3, |t| fall(t, 3.6))),
     m("pop", "Pop", "Funny", || tone(0.13, |t| 380.0 + 5200.0 * t, sin, |t| fall(t, 30.0))),
