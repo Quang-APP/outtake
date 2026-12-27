@@ -9,4 +9,5 @@ pub mod rec;
 pub mod sample;
 pub mod settings;
 pub mod shell;
+pub mod still;
 pub mod ui;

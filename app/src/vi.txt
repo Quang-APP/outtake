@@ -1,3 +1,6 @@
+1 word
+1 chữ
+
 1080 wide, small enough to send from a phone
 Rộng 1080, đủ nhỏ để gửi từ điện thoại
 
@@ -6,6 +9,9 @@ Rộng 1170, không tiếng, tối đa 12 giây
 
 1920 × 1080, 20 Mbit, what Steam asks for
 1920 × 1080, 20 Mbit, đúng yêu cầu của Steam
+
+3 words
+3 chữ
 
 A big moment
 Khoảnh khắc mạnh
@@ -178,6 +184,9 @@ Mờ theo chuyển động
 Blur from a point
 Mờ tỏa từ một điểm
 
+Blur out
+Làm mờ
+
 Boing
 Boing
 
@@ -195,6 +204,9 @@ Nảy
 
 Box
 Hình hộp
+
+Box follows
+Khung chạy theo
 
 Boxed
 Trong khung
@@ -219,6 +231,9 @@ Hủy
 
 Capitals
 Chữ hoa
+
+Careful
+Kỹ
 
 Censor
 Che mặt
@@ -310,6 +325,9 @@ Coin
 Colour
 Màu
 
+Colour follows
+Màu chạy theo
+
 Colour split
 Tách màu
 
@@ -324,6 +342,9 @@ Lúc vào và lúc ra
 
 Contrast
 Tương phản
+
+Copied
+Đã chép
 
 Copy
 Chép
@@ -457,11 +478,17 @@ Chấm
 Down
 Xuống
 
+Download
+Tải
+
 Drag a video here to begin. You can also drop files straight from your folders.
 Kéo video vào đây để bắt đầu. Bạn cũng có thể thả tệp thẳng từ thư mục.
 
 Drag one onto the place where two clips meet.
 Kéo vào chỗ hai clip gặp nhau.
+
+Drag over what you want. Click or press Enter for the whole screen. Esc to leave.
+Kéo để chọn vùng. Bấm một cái hoặc nhấn Enter để lấy cả màn hình. Esc để thoát.
 
 Drawn
 Nét vẽ
@@ -625,6 +652,9 @@ For showing them in the video. Leave it off while you type passwords.
 Form
 Hình dạng
 
+Frame
+Khung
+
 Frame rate
 Số khung hình
 
@@ -745,6 +775,9 @@ Cao
 High, dB
 Tiếng cao, dB
 
+Highlighter
+Tô sáng
+
 Highlights
 Vùng sáng
 
@@ -772,6 +805,9 @@ Trúng thương
 Hz
 Hz
 
+I have the file already
+Mình có sẵn file rồi
+
 Ice
 Băng
 
@@ -798,6 +834,9 @@ Bị ngắt giữa chừng
 
 It could not be saved:
 Không lưu được:
+
+It is in the video
+Đã vào video
 
 Its effects change everything below it
 Hiệu ứng của lớp này áp lên mọi thứ bên dưới
@@ -892,6 +931,9 @@ Nối
 Link or unlink
 Nối hoặc tách
 
+Listen first
+Tự nhận ra
+
 Lock
 Khóa
 
@@ -930,6 +972,9 @@ Tiếng trầm, dB
 
 Lower title
 Dòng tên phía dưới
+
+Make every line look like this
+Cho mọi dòng giống dòng này
 
 Make room for the clip
 Chừa chỗ cho clip
@@ -1054,6 +1099,9 @@ Không có khoảng lặng nào đủ dài
 No sound:
 Không có tiếng:
 
+No words were heard
+Không nghe thấy lời nào
+
 Nobody answered the desktop's question
 Hộp hỏi của máy chưa được trả lời
 
@@ -1080,6 +1128,9 @@ Ghi lại phím mình bấm
 
 Nothing by that name
 Không có gì tên như vậy
+
+Number
+Số thứ tự
 
 Old screen
 Màn hình cũ
@@ -1110,6 +1161,9 @@ Chỉ còn hình và timeline
 
 Only the sound
 Chỉ tiếng
+
+Only this once. Nothing you say leaves your machine.
+Chỉ tải một lần. Lời bạn nói không rời khỏi máy.
 
 Only this one
 Chỉ lớp này
@@ -1186,6 +1240,9 @@ Tạm dừng
 Paused
 Đang tạm dừng
 
+Pen
+Bút vẽ
+
 Pick a screen or a window there, then press Share
 Chọn màn hình hoặc cửa sổ trong hộp đó rồi bấm Chia sẻ
 
@@ -1261,6 +1318,9 @@ Dự án
 Push
 Đẩy
 
+Put it into the video
+Đưa vào video
+
 Put some music on the timeline first
 Đặt nhạc lên timeline trước đã
 
@@ -1273,8 +1333,14 @@ Cạp cạp
 Quality
 Chất lượng
 
+Quick
+Nhanh
+
 Quick swish
 Vút nhanh
+
+Quiet
+Nhẹ nhàng
 
 Quieter than
 Nhỏ hơn mức
@@ -1293,6 +1359,9 @@ Tầm với
 
 Reading files…
 Đang đọc tệp…
+
+Ready. From now on it works without the internet.
+Xong. Từ giờ dùng được khi không có mạng.
 
 Recent
 Gần đây
@@ -1402,6 +1471,9 @@ Saturation
 Save
 Lưu
 
+Save as .srt
+Lưu thành .srt
+
 Save as…
 Lưu thành…
 
@@ -1423,8 +1495,14 @@ Lưu hình này
 Saved
 Đã lưu
 
+Saved in
+Đã lưu vào
+
 Screen
 Màn hình
+
+Screenshot
+Ảnh chụp màn hình
 
 Search
 Tìm
@@ -1675,6 +1753,12 @@ Strength
 Style
 Phong cách
 
+Subtitles
+Phụ đề
+
+Subtitles saved
+Đã lưu phụ đề
+
 Swing
 Đung đưa
 
@@ -1683,6 +1767,9 @@ Xoáy
 
 Switch on “Keep the last moments” first
 Bật “Giữ lại khoảnh khắc vừa qua” trước đã
+
+Take a picture
+Chụp màn hình
 
 Takes away every stretch in which nobody speaks.
 Bỏ hết những đoạn không ai nói.
@@ -1717,6 +1804,9 @@ Webcam đã bị ngắt
 The camera is used by another program
 Webcam đang được app khác dùng
 
+The clipboard is busy
+Bộ nhớ tạm đang bận
+
 The desktop didn't open the door to PipeWire
 Máy không mở được PipeWire
 
@@ -1741,6 +1831,9 @@ The disk is almost full
 The disk is full, so the recording was finished
 Ổ đĩa đầy nên đã kết thúc bản quay
 
+The download arrived damaged. Try again.
+File tải về bị hỏng. Bạn thử lại nhé.
+
 The example could not be written to the disk
 Không ghi được video mẫu ra ổ đĩa
 
@@ -1756,11 +1849,20 @@ Video
 The graphics card reads the videos
 Card đồ họa đọc video
 
+The internet can't be reached
+Không vào được mạng
+
 The microphone can't be opened
 Không mở được micro
 
 The microphone is gone
 Micro đã bị ngắt
+
+The part that listens is missing. Install the app again.
+Thiếu phần nghe lời nói. Bạn cài lại app nhé.
+
+The picture could not be taken
+Không chụp được màn hình
 
 The recorder could not be started
 Không mở được cửa sổ quay
@@ -1780,6 +1882,9 @@ Cả màn hình
 The window was closed
 Cửa sổ đã đóng
 
+There are no subtitles in this file
+File này không có phụ đề
+
 There is neither picture nor sound in this file
 Tệp này không có hình cũng không có tiếng
 
@@ -1792,6 +1897,9 @@ Không thấy D-Bus trên máy này
 There is no voice to listen to yet
 Chưa có giọng nói nào để nghe
 
+There is not enough room on the disk
+Ổ đĩa không đủ chỗ
+
 There is nothing on the timeline yet
 Timeline chưa có gì
 
@@ -1803,6 +1911,9 @@ Sau đó chúng nằm trong Cài đặt, Bàn phím, Phím tắt tùy chỉnh. B
 
 They work while this window is open.
 Phím tắt chạy khi cửa sổ này đang mở.
+
+Thickness
+Độ dày
 
 Thin
 Mỏng
@@ -1821,6 +1932,9 @@ Máy chưa có cách quay màn hình (thiếu xdg-desktop-portal)
 
 This drawing can't be read
 Không đọc được hình vẽ này
+
+This is not one of the files it can use
+Đây không phải file mà app dùng được
 
 This shader has a mistake:
 Shader này có lỗi:
@@ -2017,6 +2131,9 @@ Với chuột
 Wobble
 Lắc lư
 
+Word by word
+Hiện từng chữ
+
 Words
 Từng từ
 
@@ -2028,6 +2145,9 @@ Chạy được. Uniform nằm thành thanh kéo bên phải và đặt được
 
 Write it
 Viết shader
+
+Writes down what is said, word for word, on your own machine.
+Ghi lại lời nói, từng chữ một, ngay trên máy bạn.
 
 Wrong!
 Sai rồi!
@@ -2107,6 +2227,9 @@ còn lại
 lighter preview
 bản nhẹ
 
+lines written. Click one to correct it.
+dòng đã viết. Bấm vào dòng để sửa.
+
 marks
 dấu
 
@@ -2115,6 +2238,9 @@ không thấy card đồ họa, CPU đang vẽ mọi thứ
 
 nothing was kept yet
 chưa giữ được gì
+
+now watch this
+xem cái này nè
 
 pauses cut
 khoảng lặng đã cắt

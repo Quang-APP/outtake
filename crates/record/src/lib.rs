@@ -5,6 +5,7 @@ pub mod disk;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod run;
+pub mod still;
 #[cfg(windows)]
 pub mod win;
 pub use run::{Do, Done, Recorder, State};

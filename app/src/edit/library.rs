@@ -115,7 +115,7 @@ fn frame(ui: &Ui, t: &Tile, tex: Option<egui::TextureId>, uv: Option<Rect>) {
     if let Some(id) = tex { ui.painter().add(egui::epaint::RectShape::filled(t.r, 8.0, Color32::WHITE).with_texture(id, uv.unwrap_or(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))))); }
     if h > 0.0 { ui.painter().rect_stroke(t.r, 8.0, Stroke::new(1.5, ON.gamma_multiply(h)), StrokeKind::Inside); }
 }
-fn hover_time(ui: &Ui, r: &egui::Response) -> Option<f64> {
+pub fn hover_time(ui: &Ui, r: &egui::Response) -> Option<f64> {
     let id = r.id.with("since");
     if !r.hovered() || motion::calm() { ui.data_mut(|d| d.remove::<f64>(id)); return None; }
     let now = ui.input(|i| i.time);

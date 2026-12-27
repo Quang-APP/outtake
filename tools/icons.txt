@@ -134,3 +134,9 @@ circle-slash-2 EMPTY
 bold
 user
 lightbulb IDEA
+square BOX
+highlighter
+slash
+list-ordered NUMBER
+grid-2x2 BLOCKS
+pencil

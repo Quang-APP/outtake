@@ -175,7 +175,7 @@ let all = whole(t, at, long);
                 let w = l.word as usize;
                 match t.spoken {
                     Spoken::Color => if w == n { fill = t.spoken_color; fill2 = fill; },
-                    Spoken::Grow => if w == n { let u = ((at - t.words[n].from) as f32 / 28_800.0).clamp(0.0, 1.0); let g = 1.0 + 0.16 * outtake_core::Ease::Over.at(u); let c = s.words.get(n).map_or(l.cx, |w| (w.0 + w.1) * 0.5); k.w *= g; k.h *= g; k.x += (l.cx - c) * (g - 1.0) / px; fill = t.spoken_color; fill2 = fill; },
+                    Spoken::Grow => if w == n { let u = ((at - t.words[n].from) as f32 / 28_800.0).clamp(0.0, 1.0); let g = 1.0 + 0.1 * outtake_core::Ease::Over.at(u); let c = s.words.get(n).map_or(l.cx, |w| (w.0 + w.1) * 0.5); k.w *= g; k.h *= g; k.x += (l.cx - c) * (g - 1.0) / px; fill = t.spoken_color; fill2 = fill; },
                     Spoken::Reveal => if w > n { k.see = 0.0; } else if w == n { let u = (at - t.words[n].from) as f32 / 24_000.0; k = k.and(moves::shift(Move::Up, u, true)); k.y *= 0.4; },
                     Spoken::Alone => if w != n { k.see = 0.0; } else if let Some(x) = s.words.get(n) { k.x += (s.w * 0.5 - (x.0 + x.1) * 0.5) / px; k.y += (s.h * 0.5 - (s.lines[x.2 as usize].y + s.lines[x.2 as usize].h * 0.5)) / px; let u = ((at - t.words[n].from) as f32 / 28_800.0).clamp(0.0, 1.0); let g = 0.7 + 0.3 * outtake_core::Ease::Over.at(u); k.w *= g; k.h *= g; k.x += (l.cx - (x.0 + x.1) * 0.5) * (g - 1.0) / px; },
                     _ => {}

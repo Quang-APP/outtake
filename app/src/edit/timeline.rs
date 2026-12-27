@@ -573,7 +573,9 @@ fn clip(ui: &Ui, c: &Painter, ed: &mut Editor, p: &Arc<Project>, on_track: &Trac
     }
     // The name stays in view when the clip begins further left.
     if r.width() > 26.0 {
-        let x = seen.left().max(lanes.left()) + 7.0;
+        // The handle of the fade stands in this corner.
+        let held = (on || ed.sel.contains(&k.id)) && r.width() > 34.0 && r.height() > 40.0 && r.left() + 9.0 >= lanes.left() && fades(k).0 == 0;
+        let x = seen.left().max(lanes.left()) + if held { 16.0 } else { 7.0 };
         let ink = ink(color);
         let ty = if low { r.center().y } else if pic || k.is_sound() { r.top() + 7.5 } else { r.top() + 14.0 };
         let mut right = seen.right() - 5.0;

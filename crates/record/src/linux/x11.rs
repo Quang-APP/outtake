@@ -114,3 +114,74 @@ pub fn hot(codes: &[u8], tell: impl Fn(usize) + Send + 'static) -> Option<Runnin
     }).ok()?;
     Some(Running(Box::new(end)))
 }
+/// The screen that the pointer is on, and where it begins.
+pub fn still() -> Result<(crate::still::Image, i32, i32), String> {
+    let (c, n) = x11rb::connect(None).map_err(|e| format!("There is no X11 desktop here: {e}"))?;
+    let s = &c.setup().roots[n];
+    let q = c.query_pointer(s.root).map_err(say)?.reply().map_err(say)?;
+    let (px, py) = (q.root_x as i32, q.root_y as i32);
+    let m = c.randr_get_monitors(s.root, true).map_err(say)?.reply().map(|r| r.monitors).unwrap_or_default();
+    let on = |m: &&x11rb::protocol::randr::MonitorInfo| px >= m.x as i32 && py >= m.y as i32 && px < m.x as i32 + m.width as i32 && py < m.y as i32 + m.height as i32;
+    let (x, y, w, h) = m.iter().find(on).or(m.first()).map_or((0, 0, s.width_in_pixels, s.height_in_pixels), |m| (m.x, m.y, m.width, m.height));
+    let r = c.get_image(ImageFormat::Z_PIXMAP, s.root, x, y, w, h, !0).map_err(say)?.reply().map_err(say)?;
+    if r.data.len() != w as usize * h as usize * 4 { return Err("This screen counts its colours in a way that can't be read".into()); }
+    Ok((crate::still::from_blue(w as usize, h as usize, r.data), x as i32, y as i32))
+}
+/// Owns the clipboard with this picture until something else is copied.
+pub fn hold(png: Vec<u8>, ready: impl FnOnce()) -> Result<(), String> {
+    use x11rb::{protocol::{Event, xproto::{ChangeWindowAttributesAux, CreateWindowAux, EventMask, PropMode, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent, WindowClass}}, wrapper::ConnectionExt as _};
+    let (c, n) = x11rb::connect(None).map_err(say)?;
+    let (root, visual) = (c.setup().roots[n].root, c.setup().roots[n].root_visual);
+    let w = c.generate_id().map_err(say)?;
+    c.create_window(0, w, root, -10, -10, 1, 1, 0, WindowClass::INPUT_OUTPUT, visual, &CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE)).map_err(say)?;
+    let (clip, targets, image, incr, stamp, multi) = (atom(&c, "CLIPBOARD")?, atom(&c, "TARGETS")?, atom(&c, "image/png")?, atom(&c, "INCR")?, atom(&c, "TIMESTAMP")?, atom(&c, "MULTIPLE")?);
+    // The server's own time, as the rules want it.
+    c.change_property8(PropMode::APPEND, w, stamp, AtomEnum::STRING, b"").map_err(say)?;
+    c.flush().map_err(say)?;
+    let time = loop { if let Event::PropertyNotify(e) = c.wait_for_event().map_err(say)? { break e.time; } };
+    c.set_selection_owner(w, clip, time).map_err(say)?;
+    if c.get_selection_owner(clip).map_err(say)?.reply().map_err(say)?.owner != w { return Err("The clipboard is busy".into()); }
+    ready();
+    const STEP: usize = 200_000;
+    // Large pictures go over in pieces: whom, under which name, how far.
+    let mut going: Vec<(Window, Atom, usize)> = vec![];
+    loop {
+        match c.wait_for_event().map_err(say)? {
+            Event::SelectionClear(e) if e.selection == clip => { if going.is_empty() { return Ok(()); } }
+            Event::SelectionRequest(e) => {
+                let prop = if e.property == x11rb::NONE { e.target } else { e.property };
+                let mut give = |target: Atom, prop: Atom| -> Result<bool, String> {
+                    if target == targets { c.change_property32(PropMode::REPLACE, e.requestor, prop, AtomEnum::ATOM, &[targets, stamp, multi, image]).map_err(say)?; return Ok(true); }
+                    if target == stamp { c.change_property32(PropMode::REPLACE, e.requestor, prop, AtomEnum::INTEGER, &[time]).map_err(say)?; return Ok(true); }
+                    if target != image { return Ok(false); }
+                    if png.len() <= STEP { c.change_property8(PropMode::REPLACE, e.requestor, prop, image, &png).map_err(say)?; return Ok(true); }
+                    c.change_window_attributes(e.requestor, &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY)).map_err(say)?;
+                    c.change_property32(PropMode::REPLACE, e.requestor, prop, incr, &[png.len() as u32]).map_err(say)?;
+                    going.retain(|g| (g.0, g.1) != (e.requestor, prop));
+                    going.push((e.requestor, prop, 0));
+                    Ok(true)
+                };
+                let good = if e.target == multi {
+                    let r = c.get_property(false, e.requestor, prop, AtomEnum::ANY, 0, 64).map_err(say)?.reply().map_err(say)?;
+                    let v: Vec<u32> = r.value32().into_iter().flatten().collect();
+                    for p in v.chunks_exact(2) { give(p[0], p[1])?; }
+                    true
+                } else { give(e.target, prop)? };
+                let _ = c.send_event(false, e.requestor, EventMask::NO_EVENT, SelectionNotifyEvent { response_type: SELECTION_NOTIFY_EVENT, sequence: 0, time: e.time, requestor: e.requestor, selection: e.selection, target: e.target, property: if good { prop } else { x11rb::NONE } });
+                c.flush().map_err(say)?;
+            }
+            Event::PropertyNotify(e) if e.state == x11rb::protocol::xproto::Property::DELETE => {
+                if let Some(i) = going.iter().position(|g| (g.0, g.1) == (e.window, e.atom)) {
+                    let (who, prop, at) = going[i];
+                    let end = (at + STEP).min(png.len());
+                    c.change_property8(PropMode::REPLACE, who, prop, image, &png[at..end]).map_err(say)?;
+                    if at == end { going.remove(i); } else { going[i].2 = end; }
+                    c.flush().map_err(say)?;
+                    if going.is_empty() && c.get_selection_owner(clip).map_err(say)?.reply().map_err(say)?.owner != w { return Ok(()); }
+                }
+            }
+            Event::DestroyNotify(e) => { going.retain(|g| g.0 != e.window); }
+            _ => {}
+        }
+    }
+}

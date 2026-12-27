@@ -12,10 +12,12 @@ pub fn data() -> PathBuf { let d = var("OUTTAKE_DATA").unwrap_or_else(|| if cfg!
 /// What can be made again at any time.
 pub fn cache() -> PathBuf { let d = var("OUTTAKE_DATA").map(|d| d.join("cache")).unwrap_or_else(|| if cfg!(windows) { var("LOCALAPPDATA").unwrap_or_else(home).join("Outtake") } else { var("XDG_CACHE_HOME").unwrap_or_else(|| home().join(".cache")).join("outtake") }); let _ = std::fs::create_dir_all(&d); d }
 /// Where films go unless told otherwise.
-pub fn videos() -> PathBuf {
-    if cfg!(windows) { return var("USERPROFILE").unwrap_or_else(home).join("Videos"); }
+pub fn videos() -> PathBuf { own("Videos", "XDG_VIDEOS_DIR=") }
+pub fn pictures() -> PathBuf { own("Pictures", "XDG_PICTURES_DIR=") }
+fn own(plain: &str, key: &str) -> PathBuf {
+    if cfg!(windows) { return var("USERPROFILE").unwrap_or_else(home).join(plain); }
     let conf = std::fs::read_to_string(var("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")).join("user-dirs.dirs")).unwrap_or_default();
-    conf.lines().find_map(|l| l.strip_prefix("XDG_VIDEOS_DIR=")).map(|v| PathBuf::from(v.trim_matches('"').replace("$HOME", &home().to_string_lossy()))).filter(|p| *p != home()).unwrap_or_else(|| home().join("Videos"))
+    conf.lines().find_map(|l| l.strip_prefix(key)).map(|v| PathBuf::from(v.trim_matches('"').replace("$HOME", &home().to_string_lossy()))).filter(|p| *p != home()).unwrap_or_else(|| home().join(plain))
 }
 pub fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;

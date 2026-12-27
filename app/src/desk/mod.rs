@@ -129,3 +129,14 @@ pub fn open(dir: &std::path::Path) {
     let mut c = if cfg!(windows) { std::process::Command::new("explorer") } else { std::process::Command::new("xdg-open") };
     let _ = c.arg(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
 }
+
+/// Tells something when no window is open to say it in.
+pub fn tell(title: &str, text: &str) {
+    #[cfg(not(windows))]
+    if !std::process::Command::new("notify-send").args(["-a", crate::brand::NAME, "-i", crate::brand::ID, title, text]).status().is_ok_and(|s| s.success()) { let _ = std::process::Command::new("zenity").args(["--error", "--title", title, "--text", text]).spawn(); }
+    #[cfg(windows)]
+    unsafe {
+        let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(std::ptr::null_mut(), w(text).as_ptr(), w(title).as_ptr(), 0x30);
+    }
+}

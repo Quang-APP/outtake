@@ -261,3 +261,55 @@ fn old(what: What, p: &Plan, sink: &dyn Sink, stop: &AtomicBool, tx: &mpsc::Send
         Ok(())
     }
 }
+/// The screen that the pointer is on: width, height, its dots, and where it begins.
+pub fn still() -> Result<(usize, usize, Vec<u8>, i32, i32), String> {
+    unsafe {
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &mut i).as_bool() { return Err("There is no screen".into()); }
+        let r = i.rcMonitor;
+        let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
+        let desk = GetDC(None);
+        let mem = CreateCompatibleDC(Some(desk));
+        let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w as i32, biHeight: -(h as i32), biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let map = CreateDIBSection(Some(desk), &info, DIB_RGB_COLORS, &mut bits, None, 0).map_err(say)?;
+        let was = SelectObject(mem, map.into());
+        let ok = BitBlt(mem, 0, 0, w as i32, h as i32, Some(desk), r.left, r.top, SRCCOPY | CAPTUREBLT);
+        let _ = GdiFlush();
+        let v = std::slice::from_raw_parts(bits.cast::<u8>(), w * h * 4).to_vec();
+        SelectObject(mem, was);
+        let _ = DeleteObject(map.into());
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, desk);
+        ok.map_err(say)?;
+        Ok((w, h, v, r.left, r.top))
+    }
+}
+/// Puts a picture on the clipboard, in the two ways that programs ask for.
+pub fn copy(i: &crate::still::Image) -> Result<(), String> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::{DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData}, Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock}};
+    let png = i.png()?;
+    let mut dib: Vec<u8> = vec![];
+    let head = [40u32, i.w as u32, i.h as u32, 1 | (24 << 16), 0, 0, 0, 0, 0, 0];
+    for x in head { dib.extend(x.to_le_bytes()); }
+    // From the lowest line up, each filled to whole words.
+    for y in (0..i.h).rev() { for p in i.rgba[y * i.w * 4..(y + 1) * i.w * 4].chunks_exact(4) { dib.extend([p[2], p[1], p[0]]); } while !(dib.len() - 40).is_multiple_of(4) { dib.push(0); } }
+    unsafe {
+        let mut tries = 0;
+        while OpenClipboard(None).is_err() { tries += 1; if tries > 20 { return Err("The clipboard is busy".into()); } std::thread::sleep(Duration::from_millis(25)); }
+        let mut put = |format: u32, d: &[u8]| -> Result<(), String> {
+            let g = GlobalAlloc(GMEM_MOVEABLE, d.len()).map_err(say)?;
+            let to = GlobalLock(g);
+            if to.is_null() { return Err("no memory".into()); }
+            std::ptr::copy_nonoverlapping(d.as_ptr(), to.cast(), d.len());
+            let _ = GlobalUnlock(g);
+            SetClipboardData(format, Some(HANDLE(g.0))).map(|_| ()).map_err(say)
+        };
+        let r = EmptyClipboard().map_err(say).and_then(|_| put(8, &dib)).and_then(|_| put(RegisterClipboardFormatW(windows_core::w!("PNG")), &png));
+        let _ = CloseClipboard();
+        r
+    }
+}

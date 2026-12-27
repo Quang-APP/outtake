@@ -27,7 +27,7 @@ const TALL: f32 = 664.0;
 const LOW: f32 = 408.0;
 
 pub fn run(go: bool) {
-    let look = shell::Look { title: format!("{} {}", brand::NAME, tr("Recorder")), size: [W, TALL], min: [W, 320.0], fixed: true, top: false, maximized: false };
+    let look = shell::Look { title: format!("{} {}", brand::NAME, tr("Recorder")), size: [W, TALL], min: [W, 320.0], fixed: true, top: false, maximized: false, cover: None };
     let r = shell::run(look, move |st| Box::new(Rec::new(st, go)));
     if let Err(e) = r { eprintln!("{}: {e}", brand::NAME); std::process::exit(1); }
 }
@@ -84,6 +84,9 @@ impl Rec {
             "again" => if self.state.ready && self.wish.keep { self.tell(Do::Again); } else { self.say(tr("Switch on “Keep the last moments” first")); },
             "mark" => { self.tell(Do::Mark); if self.state.on { self.sound("tick"); } }
             "pause" => self.tell(Do::Pause),
+            "still" => crate::still::open(0),
+            // From the button: this window steps out of the picture first.
+            "still-here" => { self.down = true; crate::still::open(500); }
             _ => self.front = true,
         }
     }
@@ -317,9 +320,12 @@ impl Rec {
         }
         ui.painter().text(pos2(x, c.y - 10.0), Align2::LEFT_CENTER, tr("Record"), bold(16.0), TEXT);
         let s = if self.kept && !self.keys_on || self.hot.is_none() && !self.kept { tr("Or set shortcuts in the menu above").to_string() } else { format!("{} {}", hot::keys()[0], tr("also works inside games")) };
-        let s = shorten(ui, &s, r.right() - x - if self.wish.keep { 50.0 } else { 0.0 }, 12.0);
+        let s = shorten(ui, &s, r.right() - x - if self.wish.keep { 96.0 } else { 50.0 }, 12.0);
         ui.painter().text(pos2(x, c.y + 11.0), Align2::LEFT_CENTER, s, font(12.0), DIM);
-        if self.wish.keep { let mut u = ui.new_child(egui::UiBuilder::new().id_salt("acts").max_rect(r).layout(egui::Layout::right_to_left(egui::Align::Center))); if tool(&mut u, RECENT, false, 40.0, &format!("{}  {}", tr("Save the last moments"), hot::keys()[1])).clicked() { self.act("again"); } }
+        let mut u = ui.new_child(egui::UiBuilder::new().id_salt("acts").max_rect(r).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        u.spacing_mut().item_spacing.x = 6.0;
+        if tool(&mut u, CAMERA, false, 40.0, &format!("{}  {}", tr("Take a picture"), hot::keys()[3])).clicked() { self.act("still-here"); }
+        if self.wish.keep { if tool(&mut u, RECENT, false, 40.0, &format!("{}  {}", tr("Save the last moments"), hot::keys()[1])).clicked() { self.act("again"); } }
     }
     fn words(&mut self, ui: &mut Ui, foot: Rect) {
         let Some((s, t)) = &self.word else { return };

@@ -34,7 +34,7 @@ pub enum Goal { /// Only onto the shelf.
     Lay(T, Option<Id>), /// In place of a file that is missing.
     Mend(Id) }
 #[derive(Clone, Debug)]
-pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder }
+pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder, Speech, Lines }
 enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>), Worked(&'static str, Option<tools::Then>) }
 
 pub enum Dialog { Export(Box<dialogs::Export>), Settings, Keys, Unsaved(After), New, Lost }
@@ -269,11 +269,13 @@ impl Editor {
         let name = self.open.as_ref().map_or(String::new(), |o| o.p.name.clone());
         let blank = desk::Ask { title: String::new(), save: false, many: false, folder: false, kinds: vec![], name: String::new(), dir };
         let ask = match &what {
-            Pick::Media(g) => desk::Ask { title: tr("Add files").into(), many: !matches!(g, Goal::Mend(_)), kinds: vec![(tr("Video, sound and pictures").into(), all(&[import::FILMS, import::SOUNDS, import::IMAGES]))], ..blank },
+            Pick::Media(g) => desk::Ask { title: tr("Add files").into(), many: !matches!(g, Goal::Mend(_)), kinds: vec![(tr("Video, sound and pictures").into(), all(&[import::FILMS, import::SOUNDS, import::IMAGES, &["srt", "vtt"]]))], ..blank },
             Pick::Open => desk::Ask { title: tr("Open a project").into(), kinds: vec![(tr("Projects").into(), vec![store::EXT])], ..blank },
             Pick::SaveAs => desk::Ask { title: tr("Save the project").into(), save: true, kinds: vec![(tr("Projects").into(), vec![store::EXT])], name: format!("{name}.{}", store::EXT), dir: self.open.as_ref().and_then(|o| o.path.as_ref()?.parent().map(Into::into)).or(blank.dir.clone()).or(Some(store::videos())), ..blank },
             Pick::Export => match &self.dialog { Some(Dialog::Export(e)) => desk::Ask { title: tr("Save the film").into(), save: true, kinds: vec![(e.order.ext().to_uppercase(), vec![e.order.ext()])], name: e.order.path.file_name().unwrap_or_default().to_string_lossy().into(), dir: e.order.path.parent().map(Into::into), ..blank }, _ => { self.picking = false; return } },
             Pick::Lut(..) => desk::Ask { title: tr("Open a LUT").into(), kinds: vec![("LUT".into(), vec!["cube"])], ..blank },
+            Pick::Speech => desk::Ask { title: tr("I have the file already").into(), kinds: vec![("Whisper".into(), vec!["bin"])], ..blank },
+            Pick::Lines => desk::Ask { title: tr("Save as .srt").into(), save: true, kinds: vec![(tr("Subtitles").into(), vec!["srt"])], name: format!("{name}.srt"), ..blank },
             Pick::Shader(..) => desk::Ask { title: tr("Open a shader").into(), kinds: vec![("Shader".into(), vec!["gdshader", "glsl", "frag", "txt"])], ..blank },
             Pick::Folder => desk::Ask { title: tr("Choose a folder").into(), folder: true, ..blank },
         };
@@ -283,6 +285,7 @@ impl Editor {
     /// Finds out in the background what these files are, one after the other so that they keep their order.
     pub fn bring(&mut self, files: Vec<PathBuf>, goal: Goal) {
         let v = import::gather(&files);
+        if let Some(p) = v.iter().find(|p| matches!(import::ext(p).as_str(), "srt" | "vtt")) { let p = p.clone(); self.read_lines(&p); return; }
         if let Some(p) = v.iter().find(|p| import::ext(p) == store::EXT) { let p = p.clone(); self.load(&p); return; }
         if v.is_empty() { return; }
         self.set.picked = v[0].parent().map(Into::into).or(self.set.picked.take());
@@ -313,6 +316,8 @@ impl Editor {
                         Pick::Export => if let Some(Dialog::Export(e)) = &mut self.dialog { self.set.folder = first.parent().map(Into::into); e.order.path = first; },
                         Pick::Shader(c, f) => match std::fs::read_to_string(&first) { Ok(s) => { if let Err(e) = outtake_render::shader::check(&s) { self.say(format!("{} {e}", tr("This shader has a mistake:")), true); } code::put(self, c, f, &s); } Err(e) => self.say(e.to_string(), true) },
                         Pick::Lut(c, f) => { let s = first.to_string_lossy().to_string(); self.edit(tr("LUT file"), c, None, |c| if let Some(f) = c.fx.iter_mut().find(|x| x.id == f) { f.text = s }); }
+                        Pick::Speech => self.adopt(first),
+                        Pick::Lines => self.save_lines(&first),
                         Pick::Folder => self.set.folder = Some(first),
                     }
                 }

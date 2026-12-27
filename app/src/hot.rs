@@ -2,9 +2,9 @@
 //! GNOME keeps them itself: they are entered among the person's own shortcuts, only when asked to, and call this program.
 //! Windows and other X11 desktops let the running recorder listen.
 
-pub const ALL: [(&str, &str); 3] = [("toggle", "Record and stop"), ("again", "Save the last moments"), ("mark", "Set a mark")];
+pub const ALL: [(&str, &str); 4] = [("toggle", "Record and stop"), ("again", "Save the last moments"), ("mark", "Set a mark"), ("still", "Take a picture")];
 /// How the keys are called, in the order of `ALL`.
-pub fn keys() -> [&'static str; 3] { if cfg!(windows) { ["Ctrl+Shift+F9", "Ctrl+Shift+F10", "Ctrl+Shift+F8"] } else { ["Super+F9", "Super+F10", "Super+F8"] } }
+pub fn keys() -> [&'static str; 4] { if cfg!(windows) { ["Ctrl+Shift+F9", "Ctrl+Shift+F10", "Ctrl+Shift+F8", "Ctrl+Shift+F7"] } else { ["Super+F9", "Super+F10", "Super+F8", "Super+F7"] } }
 
 #[cfg(target_os = "linux")]
 mod gnome {
@@ -58,9 +58,9 @@ pub fn set(_on: bool) -> bool {
 /// Listens as long as what it gives back is kept. None where the desktop doesn't allow it.
 pub fn listen(tell: impl Fn(&'static str) + Send + 'static) -> Option<outtake_record::Running> {
     #[cfg(target_os = "linux")]
-    { if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none() { None } else { outtake_record::linux::x11::hot(&[67, 68, 66], move |i| tell(ALL[[0, 1, 2][i]].0)) } }
+    { if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none() { None } else { outtake_record::linux::x11::hot(&[67, 68, 66, 65], move |i| tell(ALL[i].0)) } }
     #[cfg(windows)]
-    { outtake_record::win::keys::hot(&[0x78, 0x79, 0x77], move |i| tell(ALL[i].0)) }
+    { outtake_record::win::keys::hot(&[0x78, 0x79, 0x77, 0x76], move |i| tell(ALL[i].0)) }
     #[cfg(not(any(windows, target_os = "linux")))]
     { let _ = tell; None }
 }

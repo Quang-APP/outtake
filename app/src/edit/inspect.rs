@@ -501,6 +501,11 @@ fn text(ui: &mut Ui, ed: &mut Editor, c: &Clip, x: &Arc<Text>) {
         let mut two = x.color2.is_some();
         if toggle(ui, &mut two, tr("Second colour below")).changed() { put(ed, c, "two", |t| t.color2 = two.then_some([1.0, 0.42, 0.24, 1.0])); }
         if let Some(c2) = x.color2 && let Some(v) = color(ui, (c.id, "c2"), tr("Below"), c2, true) { put(ed, c, "c2", |t| t.color2 = Some(v)); }
+        // Subtitles are many, and should look alike.
+        if let Some(t) = ed.p().track_of(c.id).filter(|t| t.name == outtake_engine::speech::TRACK && t.clips.len() > 1).map(|t| t.id) && button_w(ui, Some(CAPTIONS), tr("Make every line look like this"), false, Some(W)).clicked() {
+            let (look, place) = (x.clone(), c.place.clone());
+            ed.change(tr("Subtitles"), None, |p| { if let Some(t) = p.track_mut(t) { for k in &mut t.clips { let k = Arc::make_mut(k); if let What::Text(t) = &mut k.what { let t = Arc::make_mut(t); *t = Text { s: std::mem::take(&mut t.s), words: std::mem::take(&mut t.words), ..(*look).clone() }; } k.place = place.clone(); } } });
+        }
     });
     section(ui, "text-style", tr("Edge, shadow, background"), false, |ui| {
         if let Some(v) = plain(ui, (c.id, "edge"), x.edge, &Spec { per: 100.0, ..spec(tr("Edge"), 0.0, 0.3, &pct, 0.0) }) { put(ed, c, "edge", |t| { t.edge = v; if t.edge_color[3] == 0.0 { t.edge_color = [0.0, 0.0, 0.0, 1.0]; } }); }

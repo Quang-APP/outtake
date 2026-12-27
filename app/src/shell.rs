@@ -43,7 +43,8 @@ pub trait Face {
     fn zoom(&self) -> f32 { 1.0 }
 }
 #[derive(Clone)]
-pub struct Look { pub title: String, pub size: [f32; 2], pub min: [f32; 2], pub fixed: bool, pub top: bool, pub maximized: bool }
+pub struct Look { pub title: String, pub size: [f32; 2], pub min: [f32; 2], pub fixed: bool, pub top: bool, pub maximized: bool, /// Covers a whole screen: the one that begins here, or the one the desktop likes.
+    pub cover: Option<Option<(i32, i32)>> }
 
 type Make = Box<dyn FnOnce(Stage) -> Box<dyn Face>>;
 pub fn run(look: Look, make: impl FnOnce(Stage) -> Box<dyn Face> + 'static) -> Result<(), String> {
@@ -91,6 +92,7 @@ pub fn complain(e: &str) {
 
 fn window(el: &dyn ActiveEventLoop, look: &Look) -> Result<Arc<dyn Window>, String> {
         let mut a = WindowAttributes::default().with_title(look.title.clone()).with_surface_size(LogicalSize::new(look.size[0], look.size[1])).with_min_surface_size(LogicalSize::new(look.min[0], look.min[1])).with_decorations(false).with_transparent(cfg!(not(windows))).with_resizable(!look.fixed).with_maximized(look.maximized);
+        if let Some(at) = look.cover { let m = at.and_then(|at| el.available_monitors().find(|m| m.position().is_some_and(|p| (p.x, p.y) == at))); a = a.with_fullscreen(Some(winit::monitor::Fullscreen::Borderless(m))); }
         if look.top { a = a.with_window_level(WindowLevel::AlwaysOnTop); }
         #[cfg(target_os = "linux")]
         {
@@ -223,6 +225,7 @@ impl App {
         raw.focused = self.win.has_focus();
         raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
         self.ctx.set_pixels_per_point(ppp);
+        let had = self.ctx.memory(|m| m.focused());
         let (face, bar) = (&mut self.face, &mut self.bar);
         let out = self.ctx.run_ui(raw, |ui| face.show(ui, bar));
         let g = self.gpu.clone();
@@ -242,7 +245,8 @@ impl App {
         for c in out.platform_output.commands { if let egui::OutputCommand::CopyText(t) = c && let Some(el) = el { let _ = el.set_clipboard(DataTransferSendBuilder::new(t).with_type(TypeHint::Plaintext, |t: &String, _| Some(t.clone())).build()); } }
         let typing = out.platform_output.ime.map(|i| i.cursor_rect);
         // Only text fields hold on to the keys, so that the space bar always plays.
-        if typing.is_none() { self.ctx.memory_mut(|m| if let Some(f) = m.focused() { m.surrender_focus(f) }); }
+        // One that was only just given the focus shows its cursor from the next picture on.
+        if typing.is_none() && let Some(f) = self.ctx.memory(|m| m.focused()) { if had == Some(f) { self.ctx.memory_mut(|m| m.surrender_focus(f)); } else { self.fresh = true; self.win.request_redraw(); } }
         self.typing(typing, ppp);
         let b = std::mem::take(&mut self.bar);
         self.bar = Win { maximized: b.maximized, full: b.full, ..Win::default() };
