@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Linux package: dist/outtake-VERSION-linux-x86_64.tar.gz
+# Builds the Linux package: dist/outtake-VERSION-linux-x86_64.tar.xz
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --release
@@ -10,6 +10,8 @@ cp target/release/outtake packaging/install.sh packaging/outtake.desktop packagi
 cp assets/icon.svg "dist/$n/outtake.svg"
 # Each library once, under the name that programs ask for.
 for l in vendor/ffmpeg/linux/lib/lib*.so.[0-9]*; do s=$(objdump -p "$l" | awk '/SONAME/{print $2}'); [ -e "dist/$n/lib/$s" ] || cp -L "$l" "dist/$n/lib/$s"; done
-strip --strip-unneeded "dist/$n"/lib/*
-tar -C dist -czf "dist/$n.tar.gz" "$n"
-ls -l "dist/$n.tar.gz"
+strip --strip-unneeded "dist/$n"/lib/*.so*
+# The program that writes subtitles, a separate one, so that nothing of it is loaded before it is wanted.
+if [ -x vendor/hear/linux/outtake-hear ]; then cp -r vendor/hear/linux "dist/$n/lib/hear"; else echo "Without subtitles: run tools/hear.sh linux first to have them"; fi
+XZ_OPT="-9 -T0" tar -C dist -cJf "dist/$n.tar.xz" "$n"
+ls -l "dist/$n.tar.xz"

@@ -11,6 +11,8 @@ if [ -z "$1" ]; then
     [ -d "$from" ] || { echo "Outtake isn't installed here. Install it first, or run: tools/ffmpeg.sh linux"; exit 1; }
     mkdir -p "$to"; cp "$from"/lib*.so.* "$to/"
     for l in "$to"/lib*.so.*; do ln -sf "$(basename "$l")" "$to/$(basename "$l" | sed 's/\.so\..*/.so/')"; done
+    # The program that writes subtitles comes along.
+    [ -d "$from/hear" ] && { mkdir -p "$root/vendor/hear/linux"; cp "$from/hear"/* "$root/vendor/hear/linux/"; }
     echo "FFmpeg's libraries are in vendor/ffmpeg/linux"; exit 0
 fi
 case $1 in linux) T=linux;; windows) T=win;; *) echo "linux or windows"; exit 1;; esac

@@ -39,7 +39,7 @@ for f in sorted((root / "assets").rglob("*LICENSE*")) + sorted((root / "assets")
     add(f"{f.parent.name}/{f.name}", f.read_text(errors="replace"))
 # What FFmpeg's libraries are made of. They lie beside the program as files of their own and may be exchanged, as the LGPL asks.
 for f in sorted((root / "packaging" / "licenses").glob("*.txt")):
-    add({"ffmpeg": "FFmpeg n8.1.4, LGPL 2.1 or later. Unchanged source: https://github.com/FFmpeg/FFmpeg/tree/n8.1.4, built by tools/ffmpeg.sh"}.get(f.stem, f.stem), f.read_text(errors="replace"))
+    add({"ffmpeg": "FFmpeg n8.1.4, LGPL 2.1 or later. Unchanged source: https://github.com/FFmpeg/FFmpeg/tree/n8.1.4, built by tools/ffmpeg.sh", "whisper": "whisper.cpp v1.9.6 with ggml, MIT: the program outtake-hear, built by tools/hear.sh"}.get(f.stem, f.stem), f.read_text(errors="replace"))
 out = ["Outtake is made with the work below. Thank you.\n"]
 for t in order:
     out.append("=" * 78 + "\n" + "\n".join(texts[t]) + "\n" + "-" * 78 + "\n" + t + "\n")
