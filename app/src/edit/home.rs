@@ -24,6 +24,9 @@ pub fn show(ui: &mut Ui, ed: &mut Editor) {
                 if card_(ui, 3, one, tr("Open"), tr("A project from your disk"), |p, r, h| FOLDER.paint(p, r.center() - vec2(0.0, 3.0 * h), 36.0, false, WORDS)) { ed.pick(Pick::Open); }
             });
             if ed.recents.len() < 5 { example(ui, ed, w); }
+            ui.add_space(8.0);
+            title(ui, tr("Start from a finished shape"));
+            ui.horizontal(|ui| for (i, x) in crate::plans::ALL.iter().enumerate() { if plan(ui, i, one, x) { ed.plan(i); } });
             if !ed.recents.is_empty() {
                 ui.add_space(14.0);
                 title(ui, tr("Recent"));
@@ -32,6 +35,25 @@ pub fn show(ui: &mut Ui, ed: &mut Editor) {
             ui.add_space(30.0);
         }); });
     });
+}
+/// A plan: its shape with the places in it, and what it is.
+fn plan(ui: &mut Ui, n: usize, w: f32, x: &crate::plans::Plan) -> bool {
+    let k = motion::enter(ui.ctx(), Eid::unique(("plan", n)), 0.24 + 0.04 * n as f32, 0.35);
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 66.0), Sense::click());
+    let h = motion::ease(ui.ctx(), resp.id, resp.hovered(), 0.2);
+    let r = r.translate(vec2(0.0, 12.0 * (1.0 - k) - 2.0 * h));
+    let mut p = ui.painter().clone();
+    p.set_opacity(k * p.opacity());
+    p.rect_filled(r, 12.0, PANEL.lerp_to_gamma(RAISED, h));
+    p.rect_stroke(r, 12.0, Stroke::new(1.0, LINE.lerp_to_gamma(HOVER, h)), StrokeKind::Inside);
+    let s = Rect::from_center_size(pos2(r.left() + 37.0, r.center().y), if x.tall { vec2(24.0, 42.0) } else { vec2(48.0, 28.0) });
+    p.rect_filled(s, 4.0, deep(TAPES[(n * 2 + 1) % 8]));
+    for i in 0..3 { let u = ((h * 1.4 - i as f32 * 0.2).clamp(0.0, 1.0) * std::f32::consts::PI).sin(); p.circle_filled(s.center() + vec2((i as f32 - 1.0) * 7.0, -3.0 * u), 1.9, ON.gamma_multiply(0.8)); }
+    let t = p.with_clip_rect(r.shrink(6.0).intersect(ui.clip_rect()));
+    t.text(pos2(r.left() + 74.0, r.center().y - 9.0), Align2::LEFT_CENTER, tr(x.name), bold(13.5), TEXT);
+    t.text(pos2(r.left() + 74.0, r.center().y + 10.0), Align2::LEFT_CENTER, library::shorten(ui, tr(x.about), w - 84.0, 11.5), font(11.5), DIM);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(x.name)));
+    resp.clicked()
 }
 fn screen(p: &egui::Painter, r: Rect, shape: egui::Vec2, c: Color32, h: f32) {
     let k = (r.width() * 0.62 / shape.x).min(r.height() * 0.74 / shape.y);

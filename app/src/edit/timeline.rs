@@ -462,12 +462,13 @@ fn carried(ui: &Ui, ed: &mut Editor) {
     let Some((t, on)) = ed.line.place(q) else { return };
     let p = ed.p().clone();
     match c.thing {
-        Thing::Effect(k) => { let sound = fx::sound_effect(k).is_some(); let over = on.and_then(|o| p.track(o)).and_then(|k| k.at(t).map(|i| k.clips[i].clone())).filter(|c| c.is_sound() == sound); if let Some(o) = over { ed.line.drop_on = Some((t, on, Some(o.id))); } }
+        Thing::Effect(_) | Thing::Mine(_) => { let sound = match c.thing { Thing::Effect(k) => fx::sound_effect(k).is_some(), Thing::Mine(k) => ed.mine.iter().any(|m| m.id == k && m.sound), _ => false }; let over = on.and_then(|o| p.track(o)).and_then(|k| k.at(t).map(|i| k.clips[i].clone())).filter(|c| c.is_sound() == sound); if let Some(o) = over { ed.line.drop_on = Some((t, on, Some(o.id))); } }
         Thing::Cut(_) => {
             let far = ed.line.px(90.0);
             let best = on.and_then(|o| p.track(o)).and_then(|k| k.clips.iter().filter(|c| !c.is_sound() && p.before(c.id).is_some() && (c.at - t).abs() < far).min_by_key(|c| (c.at - t).abs()).map(|c| c.id));
             if let Some(b) = best { ed.line.drop_on = Some((t, on, Some(b))); }
         }
+        Thing::Media(m) if on.and_then(|o| p.track(o)).and_then(|k| k.at(t).map(|i| crate::plans::is_hole(&p, &k.clips[i]))).unwrap_or(false) && p.media(m).is_some_and(|m| m.kind != MediaKind::Sound) => { let id = on.and_then(|o| p.track(o)).and_then(|k| k.at(t).map(|i| k.clips[i].id)); ed.line.drop_on = Some((t, on, id)); }
         ref th => {
             let long = length(&p, th);
             let start = t - long.min(ed.line.px(40.0));

@@ -492,7 +492,7 @@ mod tests {
         let i = Image { w: 100, h: 60, rgba: (0..6000).flat_map(|n| { let v = if (n / 100 / 2 + n % 100 / 2) % 2 == 0 { 0 } else { 255 }; [v, v, v, 255] }).collect() };
         let (c, b) = coarse(&i);
         assert_eq!((b, c.width(), c.height()), (12, 9, 5));
-        assert!(c.pixels[..8].iter().all(|p| (110..146).contains(&p.r())), "{:?}", &c.pixels[..8]);
+        for x in 0..8 { let r = c[(x, 0)].r(); assert!((110..146).contains(&r), "{r}"); }
     }
     #[test]
     fn slips_leave_nothing() {

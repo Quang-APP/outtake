@@ -1,17 +1,29 @@
 1 word
 1 chữ
 
+10 seconds, two clips
+10 giây, hai clip
+
 1080 wide, small enough to send from a phone
 Rộng 1080, đủ nhỏ để gửi từ điện thoại
 
 1170 wide, silent, up to 12 seconds
 Rộng 1170, không tiếng, tối đa 12 giây
 
+15 seconds, four clips
+15 giây, bốn clip
+
 1920 × 1080, 20 Mbit, what Steam asks for
 1920 × 1080, 20 Mbit, đúng yêu cầu của Steam
 
 3 words
 3 chữ
+
+30 seconds, six clips
+30 giây, sáu clip
+
+9 seconds in a loop, no sound
+9 giây lặp lại, không tiếng
 
 A big moment
 Khoảnh khắc mạnh
@@ -217,6 +229,9 @@ Khôi phục
 Bubble
 Bong bóng thoại
 
+Build
+Xây dựng
+
 Burn
 Cháy
 
@@ -249,6 +264,9 @@ Change…
 
 Choose a clip first
 Chọn một clip trước đã
+
+Choose a clip for this place
+Chọn clip cho chỗ này
 
 Choose a folder
 Chọn thư mục
@@ -445,6 +463,9 @@ Xóa lớp này
 Delete track
 Xóa lớp
 
+Devlog short
+Short devlog
+
 Difference
 Hiệu số
 
@@ -496,6 +517,9 @@ Nét vẽ
 Drop
 Rơi xuống
 
+Drop a clip here, or
+Thả clip vào đây, hoặc
+
 Drop files here
 Thả tệp vào đây
 
@@ -537,6 +561,9 @@ Hiệu ứng
 
 Effects
 Hiệu ứng
+
+English
+Tiếng Anh
 
 Enter them in the desktop's settings
 Ghi vào phím tắt của máy
@@ -589,6 +616,9 @@ Falling
 Few colours
 Ít màu
 
+Fight
+Chiến đấu
+
 Files
 Tệp
 
@@ -610,6 +640,9 @@ Tìm lại…
 Finds the beat of the music, for cuts that fit.
 Tìm nhịp của nhạc để cắt cho khớp.
 
+First they just stood there
+Lúc đầu nó chỉ đứng yên
+
 Fisheye
 Mắt cá
 
@@ -630,6 +663,9 @@ Nhấp nháy
 
 Follow
 Bám theo
+
+Follow for part 2
+Theo dõi để xem phần 2
 
 Font
 Phông chữ
@@ -805,6 +841,9 @@ Trúng thương
 Hz
 Hz
 
+I gave my enemies a brain
+Mình cho quái biết suy nghĩ
+
 I have the file already
 Mình có sẵn file rồi
 
@@ -829,6 +868,9 @@ Instagram, Facebook
 Into the middle
 Vào giữa
 
+It begins
+Bắt đầu
+
 It broke off
 Bị ngắt giữa chừng
 
@@ -852,6 +894,12 @@ Kính vạn hoa
 
 Keep the last moments
 Giữ lại khoảnh khắc vừa qua
+
+Keep these effects as my own
+Lưu các hiệu ứng này thành mẫu
+
+Kept. It is on the Effects shelf now.
+Đã lưu. Mẫu nằm ở kệ Hiệu ứng.
 
 LUT file
 Tệp LUT
@@ -1018,6 +1066,9 @@ Giữa
 Middle, dB
 Tiếng giữa, dB
 
+Mine
+Của mình
+
 Minimize
 Thu nhỏ
 
@@ -1135,6 +1186,9 @@ Ghi lại phím mình bấm
 Nothing by that name
 Không có gì tên như vậy
 
+Now I can't beat my own game
+Giờ mình thua chính game mình
+
 Number
 Số thứ tự
 
@@ -1155,6 +1209,12 @@ Lùi hoặc tới một khung hình
 
 One picture on
 Tới một khung hình
+
+One small line about your world
+Một câu ngắn về thế giới của bạn
+
+One year of work
+Một năm làm game
 
 Only recordings made with this app know where you clicked
 Chỉ video quay bằng app này mới biết bạn bấm chuột ở đâu
@@ -1726,6 +1786,9 @@ Squeaky toy
 Star
 Ngôi sao
 
+Start from a finished shape
+Bắt đầu từ mẫu có sẵn
+
 Start over at the end
 Hết thì phát lại
 
@@ -1770,6 +1833,9 @@ Phụ đề
 
 Subtitles saved
 Đã lưu phụ đề
+
+Survive
+Sống sót
 
 Swing
 Đung đưa
@@ -1873,6 +1939,9 @@ Không mở được micro
 The microphone is gone
 Micro đã bị ngắt
 
+The name
+Tên game
+
 The part that listens is missing. Install the app again.
 Thiếu phần nghe lời nói. Bạn cài lại app nhé.
 
@@ -1896,6 +1965,9 @@ Cả màn hình
 
 The window was closed
 Cửa sổ đã đóng
+
+Then they learned to hide
+Rồi nó biết nấp
 
 There are no subtitles in this file
 File này không có phụ đề
@@ -2080,6 +2152,9 @@ Video, âm thanh và ảnh
 Videos, pictures, sounds and SVG drawings
 Video, ảnh, âm thanh và hình vẽ SVG
 
+Vietnamese
+Tiếng Việt
+
 Visible
 Hiện rõ
 
@@ -2143,6 +2218,9 @@ Windows không cho lấy hình màn hình
 Wipe
 Quét
 
+Wishlist now on Steam
+Wishlist ngay trên Steam
+
 With the mouse
 Với chuột
 
@@ -2170,11 +2248,17 @@ Ghi lại lời nói, từng chữ một, ngay trên máy bạn.
 Wrong!
 Sai rồi!
 
+YOUR GAME
+TÊN GAME
+
 YouTube
 YouTube
 
 YouTube, Steam
 YouTube, Steam
+
+Your clip
+Clip của bạn
 
 Your computer can't quite keep up. Choose a smaller size or 30 fps next time.
 Máy hơi đuối. Lần sau chọn cỡ nhỏ hơn hoặc 30 fps nhé.

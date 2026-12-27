@@ -5,6 +5,7 @@ pub mod dialogs;
 pub mod home;
 pub mod inspect;
 pub mod library;
+pub mod mine;
 pub mod preview;
 pub mod tiles;
 pub mod timeline;
@@ -32,7 +33,8 @@ pub struct Aim { pub clip: Id, pub prop: Prop }
 pub enum Goal { /// Only onto the shelf.
     Keep, /// At this time, on this track or where there is room.
     Lay(T, Option<Id>), /// In place of a file that is missing.
-    Mend(Id) }
+    Mend(Id), /// Into a place that a plan keeps free.
+    Fill(Id) }
 #[derive(Clone, Debug)]
 pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder, Speech, Lines }
 enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>), Worked(&'static str, Option<tools::Then>) }
@@ -51,7 +53,7 @@ pub struct Editor {
     pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
     pub focus_fx: bool, front: bool, /// The shader that is being written: its clip and its effect.
     pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>, /// Light copies: being made, and waiting.
-    pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>,
+    pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>, pub mine: Vec<mine::Mine>,
 }
 
 pub fn label(c: &Clip, p: &Project) -> String {
@@ -84,7 +86,7 @@ impl Editor {
         let _ = crate::door::open("editor", move |s| { let _ = t.send(News::Said(s)); w(); });
         Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], st,
+            clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
         }
     }
     pub fn p(&self) -> &Arc<Project> { &self.open.as_ref().unwrap().p }
@@ -233,15 +235,20 @@ impl Editor {
     }
     pub fn add_effect(&mut self, kind: &str) {
         let sound = fx::sound_effect(kind).is_some();
-        let p = self.p();
-        let mut ids: Vec<Id> = p.clips().filter(|c| self.sel.contains(&c.id) && c.is_sound() == sound).map(|c| c.id).collect();
-        // Nothing chosen: whatever is under the playhead, on top.
-        if ids.is_empty() { let t = self.t; ids = if sound { p.sounds.iter().find_map(|k| k.at(t).map(|i| k.clips[i].id)) } else { p.pictures.iter().rev().find_map(|k| k.at(t).map(|i| k.clips[i].id)) }.into_iter().collect(); }
+        let ids = self.meant(sound);
         if ids.is_empty() { self.say(tr("Choose a clip first"), false); return; }
         self.change(tr("Effect"), None, |p| for id in &ids { let n = p.id(); if let Some(c) = p.clip_mut(*id) { let f = Fx::new(n, kind); if sound { c.tone.fx.push(f) } else { c.fx.push(f) } } });
         self.focus_fx = true;
         if kind == "shader" { self.code = self.open.as_ref().and_then(|o| { let c = o.p.clip(ids[0])?; Some((c.id, c.fx.last()?.id)) }); }
         if self.sel.is_empty() { self.sel = ids; }
+    }
+    /// Which clips an effect is for.
+    fn meant(&self, sound: bool) -> Vec<Id> {
+        let p = self.p();
+        let mut ids: Vec<Id> = p.clips().filter(|c| self.sel.contains(&c.id) && c.is_sound() == sound).map(|c| c.id).collect();
+        // Nothing chosen: whatever is under the playhead, on top.
+        if ids.is_empty() { let t = self.t; ids = if sound { p.sounds.iter().find_map(|k| k.at(t).map(|i| k.clips[i].id)) } else { p.pictures.iter().rev().find_map(|k| k.at(t).map(|i| k.clips[i].id)) }.into_iter().collect(); }
+        ids
     }
     pub fn add_cut(&mut self, kind: &str, on: Option<Id>) {
         let p = self.p();
@@ -334,6 +341,8 @@ impl Editor {
             // The first film decides the shape, if it lies the same way as the project.
             if let Some((w, h, fps)) = shape && w > 0 && h > 0 && (w > h) == (p.w > p.h) { let k = (2160.0 / w.min(h) as f32).min(1.0); (p.w, p.h) = (((w as f32 * k) as u32).max(16) & !1, ((h as f32 * k) as u32).max(16) & !1); if let Some(f) = fps { p.fps = Fps::near(f.f().clamp(23.0, 60.0)); } }
             let id = p.add_media(f.media.clone());
+            if let Goal::Fill(c) = g { return if crate::plans::fill(p, c, id) { vec![c] } else { vec![] }; }
+            if let Goal::Lay(t, on) = g && let Some(c) = hole_at(p, t, on) && crate::plans::fill(p, c, id) { return vec![c]; }
             let cam = f.camera.clone().map(|c| p.add_media(c));
             if let Goal::Lay(t, on) = g { let v = lay_media(p, id, t, on); if let Some(c) = cam { lay_camera(p, c, &v); } v } else { vec![] }
         });
@@ -346,6 +355,7 @@ impl Editor {
         for m in &p.media { if m.kind == MediaKind::Film && !self.feed.light.contains_key(&m.id) && let Some(f) = export::light_path(m) { if f.exists() { self.feed.light.insert(m.id, f); } else if self.set.light && export::wants_light(m) && !self.lights.contains(&m.id) { self.lights.push(m.id); } } }
         for m in &p.media { if m.take.is_some() && !self.feed.takes.contains_key(&m.id) && let Some(t) = import::take(m) { self.feed.takes.insert(m.id, Arc::new(t)); } } }
     pub fn start(&mut self, w: u32, h: u32) { let p = Arc::new(Project::new(tr("Untitled"), w, h, Fps::new(60))); self.begin(p.clone(), None, p); }
+    pub fn plan(&mut self, n: usize) { match crate::plans::make(n) { Some(p) => { let p = Arc::new(p); self.begin(p.clone(), None, p); self.tab = Some(Tab::Media); } None => self.say(tr("The example could not be written to the disk"), true) } }
     /// The finished example, as a project of its own.
     pub fn sample(&mut self) {
         match crate::sample::make() { Some(p) => { let p = Arc::new(p); self.begin(p.clone(), None, p); self.tab = Some(Tab::Effects); self.play(1.0); } None => self.say(tr("The example could not be written to the disk"), true) }
@@ -477,6 +487,8 @@ impl Editor {
     pub fn add_text(&mut self, x: Text) { let t = self.t; let id = self.lay(tr("Text"), |p| { let id = p.id(); Clip::new(id, What::Text(Arc::new(x)), t, 3 * SEC) }, None); let _ = id; self.focus_text = true; }
 }
 /// A file on the timeline. A tall picture in a wide project, or the other way round, fills it.
+/// The free place at this time on this track.
+fn hole_at(p: &Project, t: T, on: Option<Id>) -> Option<Id> { let k = p.track(on?)?; k.at(t).map(|i| &k.clips[i]).filter(|c| crate::plans::is_hole(p, c)).map(|c| c.id) }
 pub fn lay_media(p: &mut Project, id: Id, t: T, on: Option<Id>) -> Vec<Id> {
     let v = p.add_file(id, t, on, None);
     if let Some(m) = p.media(id).cloned() && m.kind == MediaKind::Film && m.w > 0 { let (a, b) = (m.w as f32 / m.h as f32, p.w as f32 / p.h as f32); let k = (a / b).max(b / a); if k > 1.02 && k < 1.5 && let Some(c) = p.clip_mut(v[0]) { c.place.size = k.into(); } }

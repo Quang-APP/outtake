@@ -7,7 +7,8 @@ use outtake_sound::made;
 
 pub const RAIL: f32 = 68.0;
 #[derive(Clone, PartialEq, Debug)]
-pub enum Thing { Media(Id), Text(usize), Shape(Figure), Adjust, Keys(Id), Effect(&'static str), Cut(&'static str), Made(&'static str) }
+pub enum Thing { Media(Id), Text(usize), Shape(Figure), Adjust, Keys(Id), Effect(&'static str), /// One of one's own.
+    Mine(u64), Cut(&'static str), Made(&'static str) }
 /// Something on its way from the shelf to the timeline.
 #[derive(Clone, Debug)]
 pub struct Carry { pub thing: Thing, pub name: String, pub tex: Option<(egui::TextureId, Rect)>, pub icon: Icon, pub color: Color32 }
@@ -88,8 +89,8 @@ pub fn plain(s: &str) -> String {
 }
 fn columns(ui: &Ui) -> (usize, f32) { let w = ui.available_width() - 8.0; let n = ((w + 8.0) / 132.0).floor().max(2.0); (n as usize, (w - 8.0 * (n - 1.0)) / n) }
 /// A picture with a name under it, that can be pressed and carried away.
-struct Tile { resp: egui::Response, r: Rect }
-fn tile(ui: &mut Ui, w: f32, name: &str, high: f32) -> Tile {
+pub struct Tile { pub resp: egui::Response, pub r: Rect }
+pub fn tile(ui: &mut Ui, w: f32, name: &str, high: f32) -> Tile {
     let (all, resp) = ui.allocate_exact_size(vec2(w, high + 22.0), Sense::click_and_drag());
     let r = Rect::from_min_size(all.min, vec2(w, high));
     let h = motion::ease(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.14);
@@ -110,7 +111,7 @@ pub fn shorten(ui: &Ui, s: &str, w: f32, size: f32) -> String {
     middle(&c, lo)
 }
 fn middle(c: &[char], n: usize) -> String { if n >= c.len() { return c.iter().collect(); } let a = n * 3 / 5; c[..a].iter().chain(['…'].iter()).chain(c[c.len() - (n - a)..].iter()).collect() }
-fn frame(ui: &Ui, t: &Tile, tex: Option<egui::TextureId>, uv: Option<Rect>) {
+pub fn frame(ui: &Ui, t: &Tile, tex: Option<egui::TextureId>, uv: Option<Rect>) {
     let h = motion::ease(ui.ctx(), t.resp.id.with("h"), t.resp.hovered(), 0.14);
     if let Some(id) = tex { ui.painter().add(egui::epaint::RectShape::filled(t.r, 8.0, Color32::WHITE).with_texture(id, uv.unwrap_or(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))))); }
     if h > 0.0 { ui.painter().rect_stroke(t.r, 8.0, Stroke::new(1.5, ON.gamma_multiply(h)), StrokeKind::Inside); }
@@ -122,8 +123,8 @@ pub fn hover_time(ui: &Ui, r: &egui::Response) -> Option<f64> {
     let s = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
     Some(now - s)
 }
-fn start(ed: &mut Editor, r: &egui::Response, c: Carry) { if r.drag_started() { ed.carry = Some(c); } }
-fn full() -> Rect { Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)) }
+pub fn start(ed: &mut Editor, r: &egui::Response, c: Carry) { if r.drag_started() { ed.carry = Some(c); } }
+pub fn full() -> Rect { Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)) }
 
 fn media(ui: &mut Ui, ed: &mut Editor) {
     let p = ed.p().clone();
@@ -150,7 +151,7 @@ fn media(ui: &mut Ui, ed: &mut Editor) {
     ui.add_space(4.0);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let (n, w) = columns(ui);
-        let list: Vec<_> = p.media.iter().rev().filter(|m| q.is_empty() || plain(m.name()).contains(&plain(&q))).cloned().collect();
+        let list: Vec<_> = p.media.iter().rev().filter(|m| !m.path.replace('\\', "/").contains("/holes/hole-")).filter(|m| q.is_empty() || plain(m.name()).contains(&plain(&q))).cloned().collect();
         for row in list.chunks(n) { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 8.0; for m in row { one(ui, ed, &p, m, w); } }); }
         if ed.busy > 0 { ui.add_space(6.0); note(ui, tr("Reading files…")); ui.ctx().request_repaint_after(Duration::from_millis(200)); }
         ui.add_space(12.0);
@@ -323,6 +324,7 @@ fn effects(ui: &mut Ui, ed: &mut Editor) {
     ui.add_space(2.0);
     egui::ScrollArea::vertical().id_salt(sound).auto_shrink([false, false]).show(ui, |ui| {
         if sound {
+            if q.is_empty() { mine::show(ui, ed, true, 1, w); }
             for (g, l) in groups(fx::SOUND_EFFECTS, &q) {
                 ui.add_space(4.0);
                 title(ui, tr(g));
@@ -339,6 +341,7 @@ fn effects(ui: &mut Ui, ed: &mut Editor) {
             return;
         }
         let (n, w) = columns(ui);
+        if q.is_empty() { mine::show(ui, ed, false, n, w); }
         let all = groups(fx::EFFECTS, &q);
         if all.is_empty() { note(ui, tr("Nothing by that name")); }
         for (g, l) in all {
@@ -447,7 +450,7 @@ fn hear(ed: &mut Editor, id: &str) {
 pub fn place_thing(ed: &mut Editor, th: &Thing, t: T, on: Option<Id>, over: Option<Id>) {
     let t = ed.p().fps.snap(t.max(0));
     match th {
-        Thing::Media(id) => { let id = *id; let v = ed.change(tr("Add files"), None, |p| lay_media(p, id, t, on)); ed.sel = v; }
+        Thing::Media(id) => { let id = *id; if let Some(o) = over { ed.change(tr("Add files"), None, |p| crate::plans::fill(p, o, id)); ed.sel = vec![o]; } else { let v = ed.change(tr("Add files"), None, |p| lay_media(p, id, t, on)); ed.sel = v; } }
         Thing::Text(i) => { let x = styles()[*i].1(); ed.lay(tr("Text"), |p| { let id = p.id(); Clip::new(id, What::Text(Arc::new(x)), t, 3 * SEC) }, on); }
         Thing::Shape(f) => { let f = *f; ed.lay(tr("Shape"), |p| { let id = p.id(); let mut c = Clip::new(id, What::Shape(outtake_core::Shape::new(f)), t, 3 * SEC); c.enter = Some((Move::Pop, SEC / 3)); c }, on); }
         Thing::Adjust => { ed.lay(tr("Adjustment"), |p| { let id = p.id(); Clip::new(id, What::Adjust, t, 4 * SEC) }, on); }
@@ -458,6 +461,7 @@ pub fn place_thing(ed: &mut Editor, th: &Thing, t: T, on: Option<Id>, over: Opti
             ed.lay(tr("Pressed keys"), |p| { let id = p.id(); let long = p.media(m).map_or(SEC, |m| m.long); let (at, long, from, speed) = c.map_or((t, long, 0, Anim::new(1.0)), |c| (c.at, c.long, c.from, c.speed.clone())); let mut c = Clip::new(id, What::Keys { media: m, style: 0 }, at, long); (c.from, c.speed) = (from, speed); c.place.y = 0.4.into(); c }, on);
         }
         Thing::Effect(k) => { if let Some(o) = over { if !ed.sel.contains(&o) { ed.choose(o, false); ed.sel = vec![o]; } } ed.add_effect(k); }
+        Thing::Mine(k) => { if let Some(o) = over && !ed.sel.contains(&o) { ed.choose(o, false); ed.sel = vec![o]; } ed.add_mine(*k); }
         Thing::Cut(k) => ed.add_cut(k, over),
         Thing::Made(id) => {
             let Some(f) = made_file(id) else { ed.say(tr("The sound could not be written"), true); return };
@@ -480,7 +484,7 @@ pub fn ghost(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let over = ed.line.drop_on.is_some();
-    let k = motion::ease(ctx, Eid::unique("ghost"), !over || matches!(c.thing, Thing::Effect(_) | Thing::Cut(_)), 0.12);
+    let k = motion::ease(ctx, Eid::unique("ghost"), !over || matches!(c.thing, Thing::Effect(_) | Thing::Mine(_) | Thing::Cut(_)), 0.12);
     let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Eid::unique("ghost")));
     let r = Rect::from_min_size(at + vec2(12.0, 10.0), if c.tex.is_some() { vec2(112.0, 63.0) } else { vec2(150.0, 34.0) });
     let k = 0.25 + 0.75 * k;

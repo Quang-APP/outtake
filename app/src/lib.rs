@@ -5,6 +5,7 @@ pub mod door;
 pub mod edit;
 pub mod hot;
 pub mod i18n;
+pub mod plans;
 pub mod rec;
 pub mod sample;
 pub mod settings;

@@ -60,6 +60,7 @@ mod tests {
         for s in crate::edit::bar::SHAPES_OF { add(s.4); }
         for (g, l) in crate::edit::dialogs::KEYS { add(g); for k in *l { add(k.1); } }
         for a in crate::hot::ALL { add(a.1); }
+        for a in &crate::plans::ALL { add(a.name); add(a.about); }
         for n in crate::edit::tools::names().into_iter().chain(crate::edit::tools::looks().map(|l| l.0)).chain(crate::still::names()) { add(n); }
         for w in ["There is not enough room on the disk", "The download arrived damaged. Try again.", "The internet can't be reached", "This is not one of the files it can use", "The part that listens is missing. Install the app again.", "The clipboard is busy", "This desktop doesn't take pictures on its clipboard. Save it instead.", "The desktop gave no picture"] { add(w); }
         for s in crate::edit::library::styles() { add(s.0); }

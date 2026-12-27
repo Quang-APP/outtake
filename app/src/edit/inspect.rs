@@ -257,6 +257,7 @@ fn clip(ui: &mut Ui, ed: &mut Editor, c: &Arc<Clip>) {
     let n = ed.sel.len();
     let about = if n > p.tied(&[c.id]).len() { format!("{n} {}", tr("clips chosen")) } else { format!("{:.2} s", secs(c.long)) };
     header(ui, icon, tape(c), &label(c, &p), &about);
+    if crate::plans::is_hole(&p, c) { ui.add_space(4.0); note(ui, tr("Drop a clip here, or")); if button_w(ui, Some(FILM), tr("Choose a clip for this place"), true, Some(W)).clicked() { ed.pick(Pick::Media(Goal::Fill(c.id))); } ui.add_space(4.0); }
     match &c.what { What::Text(x) => text(ui, ed, c, x), What::Shape(s) => shape(ui, ed, c, s), What::Keys { style, .. } => { let mut s = *style; ui.add_space(4.0); if pick(ui, &mut s, &[(0, tr("Dark")), (1, tr("Light"))], W) { ed.edit(tr("Style"), c.id, None, |c| if let What::Keys { style, .. } = &mut c.what { *style = s }); } } _ => {} }
     if c.is_sound() { sound(ui, ed, c); }
     else {
@@ -398,6 +399,7 @@ fn effects(ui: &mut Ui, ed: &mut Editor, c: &Clip, sound: bool) {
             ed.edit(tr("Effects"), c.id, None, |c| { let l = if sound { &mut c.tone.fx } else { &mut c.fx }; match a { 1 => l[i].on = !l[i].on, 2 => { l.remove(i); } 3 if i + 1 < l.len() => l.swap(i, i + 1), 4 if i > 0 => l.swap(i, i - 1), _ => {} } });
         }
         if list.is_empty() { note(ui, if sound { tr("Clean up a voice, or make it a robot.") } else { tr("Pick one from the shelf on the left.") }); }
+        if list.iter().any(|f| f.kind != "shader") && button_w(ui, Some(STAR), tr("Keep these effects as my own"), false, Some(W)).clicked() { ed.keep_look(c); }
         if button_w(ui, Some(PLUS), tr("Add an effect"), false, Some(W)).clicked() { ed.tab = Some(Tab::Effects); ui.data_mut(|d| d.insert_temp(Eid::unique("fx-kind"), sound)); }
     });
 }
