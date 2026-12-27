@@ -5,3 +5,5 @@
 /vendor/src
 /dist
 *.bin
+/vendor/hear
+/vendor/build
