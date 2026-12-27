@@ -485,12 +485,12 @@ fn lay_camera(p: &mut Project, cam: Id, with: &[Id]) {
 }
 
 impl Face for Editor {
+    fn think(&mut self, win: &mut Win) { self.news(); if std::mem::take(&mut self.front) { win.front = true; } }
     fn show(&mut self, ui: &mut egui::Ui, win: &mut Win) {
         let ctx = ui.ctx().clone();
         let full = ui.max_rect();
         self.held = ctx.input(|i| i.pointer.any_down());
         self.news();
-        if std::mem::take(&mut self.front) { win.front = true; }
         self.shortcuts(&ctx);
         if self.open.is_some() { self.follow(); }
         self.tiles.begin(&ctx, &mut self.strips);

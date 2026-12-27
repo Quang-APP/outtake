@@ -30,6 +30,8 @@ impl Stage {
 pub struct Win { pub maximized: bool, pub full: bool, pub focused: bool, pub dropping: Option<Pos2>, pub min: bool, pub max: bool, pub close: bool, pub drag: bool, pub full_toggle: bool, pub size: Option<egui::Vec2>, pub front: bool }
 pub trait Face {
     fn show(&mut self, ui: &mut egui::Ui, win: &mut Win);
+    /// What has to go on while nobody can see the window: a desktop doesn't ask a hidden window for pictures.
+    fn think(&mut self, _win: &mut Win) {}
     /// Before the window goes to sleep. Says when to look again.
     fn tick(&mut self) -> Option<Duration> { None }
     fn dropped(&mut self, _files: Vec<PathBuf>, _at: Option<Pos2>) {}
@@ -40,19 +42,20 @@ pub trait Face {
     fn bye(&mut self, _size: egui::Vec2, _maximized: bool) {}
     fn zoom(&self) -> f32 { 1.0 }
 }
+#[derive(Clone)]
 pub struct Look { pub title: String, pub size: [f32; 2], pub min: [f32; 2], pub fixed: bool, pub top: bool, pub maximized: bool }
 
 type Make = Box<dyn FnOnce(Stage) -> Box<dyn Face>>;
 pub fn run(look: Look, make: impl FnOnce(Stage) -> Box<dyn Face> + 'static) -> Result<(), String> {
     let l = EventLoop::new().map_err(|e| e.to_string())?;
-    l.run_app(Box::new(Boot { app: None, make: Some(Box::new(make)), look, start: Instant::now() })).map_err(|e| e.to_string())
+    l.run_app(Box::new(Boot { app: None, make: Some(Box::new(make)), look, start: Instant::now(), woken: true, due: None })).map_err(|e| e.to_string())
 }
-struct Boot { app: Option<App>, make: Option<Make>, look: Look, start: Instant }
+struct Boot { app: Option<App>, make: Option<Make>, look: Look, start: Instant, woken: bool, due: Option<Instant> }
 struct App {
     win: Arc<dyn Window>, surface: wgpu::Surface<'static>, conf: wgpu::SurfaceConfiguration, gpu: Arc<Gpu>, face: Box<dyn Face>,
     ctx: egui::Context, paint: Rc<RefCell<egui_wgpu::Renderer>>, jobs: Vec<egui::ClippedPrimitive>, screen: egui_wgpu::ScreenDescriptor, input: egui::RawInput, bar: Win, start: Instant,
     mods: ModifiersState, at: Pos2, fresh: bool, again: Option<Instant>, pressed: Vec<egui::PointerButton>, cursor: Option<CursorIcon>, ime: bool,
-    drag: Option<(DataTransferId, Pos2, bool)>, paste: bool, shown: bool, round: bool, fixed: bool, corners: Option<Corners>, stats: Option<Stats>, quit: bool,
+    drag: Option<(DataTransferId, Pos2, bool)>, paste: bool, shown: bool, round: bool, fixed: bool, corners: Option<Corners>, stats: Option<Stats>, quit: bool, inst: wgpu::Instance, look: Look, paced: bool,
 }
 /// Measuring for the tests: OUTTAKE_STATS=file.
 struct Stats { file: PathBuf, first: Option<Duration>, frames: u32, work: Vec<f32> }
@@ -62,15 +65,16 @@ impl ApplicationHandler for Boot {
         if self.app.is_some() { return; }
         match App::new(el, self.start, &self.look, self.make.take().unwrap()) { Ok(a) => self.app = Some(a), Err(e) => { eprintln!("{}: {e}", brand::NAME); complain(&e); el.exit(); } }
     }
-    fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) { if let Some(a) = &mut self.app { a.touch(); } }
-    fn window_event(&mut self, el: &dyn ActiveEventLoop, _: WindowId, e: WindowEvent) { if let Some(a) = &mut self.app { a.event(el, e); } }
+    fn proxy_wake_up(&mut self, _: &dyn ActiveEventLoop) { self.woken = true; if let Some(a) = &mut self.app { a.touch(); } }
+    fn window_event(&mut self, el: &dyn ActiveEventLoop, id: WindowId, e: WindowEvent) { if let Some(a) = &mut self.app && a.win.id() == id { a.event(el, e); } }
     fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
         let Some(a) = &mut self.app else { return };
-        let next = a.face.tick();
-        if a.quit || a.face.done() { a.leave(); el.exit(); return; }
         let now = Instant::now();
+        if self.due.is_some_and(|t| t <= now) { self.woken = true; }
+        if std::mem::take(&mut self.woken) { self.due = a.face.tick().map(|d| now + d); a.bar.focused = a.win.has_focus(); let mut b = std::mem::take(&mut a.bar); a.face.think(&mut b); a.bar = Win { maximized: b.maximized, full: b.full, ..Win::default() }; a.obey(b, Some(el)); }
+        if a.quit || a.face.done() { a.leave(); el.exit(); return; }
         if a.again.is_some_and(|t| t <= now) { a.again = None; a.touch(); }
-        let t = [next.map(|d| now + d), a.again].into_iter().flatten().min();
+        let t = [self.due, a.again].into_iter().flatten().min();
         el.set_control_flow(t.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
@@ -85,8 +89,7 @@ pub fn complain(e: &str) {
     }
 }
 
-impl App {
-    fn new(el: &dyn ActiveEventLoop, start: Instant, look: &Look, make: Make) -> Result<Self, String> {
+fn window(el: &dyn ActiveEventLoop, look: &Look) -> Result<Arc<dyn Window>, String> {
         let mut a = WindowAttributes::default().with_title(look.title.clone()).with_surface_size(LogicalSize::new(look.size[0], look.size[1])).with_min_surface_size(LogicalSize::new(look.min[0], look.min[1])).with_decorations(false).with_transparent(cfg!(not(windows))).with_resizable(!look.fixed).with_maximized(look.maximized);
         if look.top { a = a.with_window_level(WindowLevel::AlwaysOnTop); }
         #[cfg(target_os = "linux")]
@@ -97,7 +100,11 @@ impl App {
         #[cfg(windows)]
         { use winit::platform::windows::{CornerPreference, WindowAttributesWindows}; a = a.with_platform_attributes(Box::new(WindowAttributesWindows::default().with_undecorated_shadow(true).with_corner_preference(CornerPreference::Round))); }
         a = a.with_window_icon(icon());
-        let win: Arc<dyn Window> = el.create_window(a).map_err(|e| e.to_string())?.into();
+        Ok(el.create_window(a).map_err(|e| e.to_string())?.into())
+}
+impl App {
+    fn new(el: &dyn ActiveEventLoop, start: Instant, look: &Look, make: Make) -> Result<Self, String> {
+        let win = window(el, look)?;
         let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
         d.backends = if cfg!(windows) { wgpu::Backends::DX12 | wgpu::Backends::VULKAN } else { wgpu::Backends::VULKAN };
         d.flags = if std::env::var_os("OUTTAKE_VALIDATE").is_some() { wgpu::InstanceFlags::VALIDATION } else { wgpu::InstanceFlags::empty() };
@@ -131,12 +138,27 @@ impl App {
         let corners = round.then(|| Corners::new(&gpu.device, format));
         let mut a = Self {
             surface, conf, face, ctx, paint, jobs: vec![], screen: egui_wgpu::ScreenDescriptor { size_in_pixels: [1, 1], pixels_per_point: 1.0 }, input: egui::RawInput::default(), bar: Win::default(), start,
-            mods: ModifiersState::empty(), at: Pos2::ZERO, fresh: true, again: None, pressed: vec![], cursor: Some(CursorIcon::Default), ime: false, drag: None, paste: false, shown: false, round, fixed: look.fixed, corners, quit: false,
+            mods: ModifiersState::empty(), at: Pos2::ZERO, fresh: true, again: None, pressed: vec![], cursor: Some(CursorIcon::Default), ime: false, drag: None, paste: false, shown: false, round, fixed: look.fixed, corners, quit: false, inst, look: look.clone(), paced,
             stats: std::env::var_os("OUTTAKE_STATS").map(|f| Stats { file: f.into(), first: None, frames: 0, work: vec![] }), gpu, win,
         };
         a.frame(None);
         a.win.request_redraw();
         Ok(a)
+    }
+    /// On Wayland no app can call its own hidden window back. A new one always comes to the front.
+    fn anew(&mut self, el: &dyn ActiveEventLoop) {
+        let (s, k) = (self.win.surface_size(), self.win.scale_factor());
+        let l: LogicalSize<f32> = s.to_logical(k);
+        let look = Look { size: [l.width, l.height], maximized: self.win.is_maximized(), ..self.look.clone() };
+        let Ok(win) = window(el, &look) else { return };
+        let Ok(surface) = self.inst.create_surface(Handle(win.clone(), el.owned_display_handle())) else { return };
+        surface.configure(&self.gpu.device, &self.conf);
+        self.surface = surface;
+        self.win = win;
+        (self.cursor, self.ime, self.pressed) = (Some(CursorIcon::Default), false, vec![]);
+        self.input = egui::RawInput::default();
+        self.frame(None);
+        self.touch();
     }
     fn touch(&mut self) { self.fresh = true; self.win.request_redraw(); }
     fn ppp(&self) -> f32 { self.win.scale_factor() as f32 * self.face.zoom() }
@@ -217,9 +239,12 @@ impl App {
         self.typing(typing, ppp);
         let b = std::mem::take(&mut self.bar);
         self.bar = Win { maximized: b.maximized, full: b.full, ..Win::default() };
+        self.obey(b, el);
+    }
+    fn obey(&mut self, b: Win, el: Option<&dyn ActiveEventLoop>) {
         if b.drag { self.input.events.push(egui::Event::PointerButton { pos: self.at, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }); self.pressed.clear(); let _ = self.win.drag_window(); }
         if b.min { self.win.set_minimized(true); }
-        if b.front { self.win.set_minimized(false); self.win.focus_window(); }
+        if b.front { if self.paced && !self.win.has_focus() && let Some(el) = el { self.anew(el); } else { self.win.set_minimized(false); self.win.focus_window(); } }
         if b.max && !self.fixed { self.win.set_maximized(!self.win.is_maximized()); }
         if b.close && self.face.close() { self.quit = true; }
         if b.full_toggle { self.full_screen(); }

@@ -377,12 +377,14 @@ fn editor(take: Option<&std::path::Path>) {
 }
 
 impl Face for Rec {
-    fn show(&mut self, ui: &mut Ui, win: &mut Win) {
+    fn think(&mut self, win: &mut Win) {
         self.news();
-        self.look(ui.ctx());
-        self.awake = win.focused || !self.state.on;
         if std::mem::take(&mut self.front) { win.front = true; }
         if std::mem::take(&mut self.down) { win.min = true; }
+    }
+    fn show(&mut self, ui: &mut Ui, win: &mut Win) {
+        self.look(ui.ctx());
+        self.awake = win.focused || !self.state.on;
         // The window gets shorter while it works.
         let want = vec2(W, if self.state.on { LOW } else { TALL - if asks() { 42.0 } else { 0.0 } + if self.wish.keep { 70.0 } else { 0.0 } });
         if want != self.size { self.size = want; win.size = Some(want); }
