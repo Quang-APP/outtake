@@ -9,6 +9,8 @@ enum Pull { Move { base: Arc<Project>, from: Pos2 }, Size { base: Arc<Project>, 
     Mask { base: Arc<Project>, part: u8, from: Pos2 }, Pan(Vec2) }
 pub struct View { pub area: Option<Rect>, pic: Rect, pub full: bool, zoom: f32, pan: Vec2, tex: Option<(wgpu::Texture, egui::TextureId)>, last: Option<(usize, T, u32, u32)>, whole: bool, pull: Option<Pull>, bare: Option<(usize, Arc<Project>)>, guides: Vec<(bool, f32)>, slow: u8, beat: Option<Instant>, pace: f32, moved: Instant }
 impl View { /// The whole picture in sight again.
+    pub fn busy(&self) -> bool { self.pull.is_some() }
+    pub fn free(&mut self) { self.pull = None; }
     pub fn back(&mut self) { self.zoom = 0.0; self.pan = Vec2::ZERO; } }
 impl Default for View { fn default() -> Self { View { area: None, pic: Rect::NOTHING, full: false, zoom: 0.0, pan: Vec2::ZERO, tex: None, last: None, whole: false, pull: None, bare: None, guides: vec![], slow: 0, beat: None, pace: 0.0, moved: Instant::now() } } }
 
@@ -169,6 +171,7 @@ fn handles(ui: &Ui, ed: &mut Editor, c: &egui::Painter, resp: &egui::Response, m
     let h = pic.height();
     let mut name = "";
     let sel: Vec<Id> = ed.sel.clone();
+    if sel.is_empty() && !matches!(pull, Pull::Pan(_)) { return; }
     let t = ed.t;
     match &pull {
         Pull::Pan(was) => { let d = ctx.input(|i| i.pointer.press_origin()).map_or(Vec2::ZERO, |o| q - o); if ed.look.zoom != 0.0 { ed.look.pan = *was + d; } }

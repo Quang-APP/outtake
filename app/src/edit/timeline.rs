@@ -45,6 +45,8 @@ impl Line {
     fn row_rect(&self, i: usize) -> Rect { let r = self.rows[i]; Rect::from_min_size(pos2(self.lanes.left(), self.lanes.top() + r.y - self.scroll), vec2(self.lanes.width(), r.h)) }
     /// The time and track under a point.
     pub fn place(&self, p: Pos2) -> Option<(T, Option<Id>)> { self.lanes.contains(p).then(|| (self.t(p.x).max(0), self.row_at(p.y).map(|i| self.rows[i].track))) }
+    /// No button is down any more, whatever became of the drag.
+    pub fn free(&mut self) { self.drag = None; }
     pub fn busy(&self) -> bool { self.drag.is_some() }
 }
 fn rows(p: &Project, set: &Settings) -> (Vec<Row>, f32) {

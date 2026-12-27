@@ -318,8 +318,11 @@ impl Editor {
             wake();
         });
     }
+    fn pulling(&self) -> bool { self.open.is_some() && (self.look.busy() || self.line.busy()) }
     fn news(&mut self) {
         if diary::faults() > 0 { self.fail(tr("Something went wrong inside. Your work is still here; save it, and start again if something hangs.")); }
+        // What comes in while something is being dragged waits for the hand to let go, or the drag would wipe it out.
+        if self.pulling() { return; }
         while let Ok(n) = self.rx.try_recv() {
             match n {
                 News::Said(s) => { self.front = true; if let Some(f) = s.strip_prefix("take ") { self.dropped(vec![f.into()], None); } }
@@ -444,7 +447,8 @@ impl Editor {
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
-        if typing || self.dialog.is_some() { return; }
+        // A key in the middle of a drag would change what the drag is measured from.
+        if typing || self.dialog.is_some() || self.pulling() { return; }
         // What was held at that very press counts, not what is held now: a quick hand has let go already.
         let keys: Vec<_> = ctx.input(|i| i.events.iter().filter_map(|e| match e { egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => Some((*key, *repeat, *modifiers)), _ => None }).collect());
         for (k, again, m) in keys {
@@ -553,6 +557,7 @@ impl Face for Editor {
         self.toast(&ctx, full);
         dialogs::show(&ctx, self, full);
         self.finished();
+        if !ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) { self.look.free(); self.line.free(); }
         if !win.maximized && !win.full { ctx.layer_painter(egui::LayerId::new(Order::Foreground, Eid::unique("edge"))).rect_stroke(full, 12.0, egui::Stroke::new(1.0, LINE.lerp_to_gamma(egui::Color32::WHITE, 0.08)), egui::StrokeKind::Inside); }
         if self.player.playing() { let f = self.p().fps; let t = self.t; let left = (f.time(f.frame(t) + 1) - t) as f64 / SEC as f64 / self.player.rate().abs().max(0.1); ctx.request_repaint_after(Duration::from_secs_f64(left.clamp(0.001, 0.05))); }
         self.jumped = false;

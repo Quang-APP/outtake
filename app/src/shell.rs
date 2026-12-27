@@ -236,6 +236,12 @@ impl App {
         self.bar.focused = self.win.has_focus();
         self.bar.dropping = self.drag.as_ref().filter(|d| d.2).map(|d| d.1);
         let mut raw = std::mem::take(&mut self.input);
+        // One press or release to a picture: when pictures are slow, a quick hand lets go of one thing and
+        // presses the next between two of them, and the first drag would then run on with the second.
+        if let Some(n) = raw.events.iter().position(|e| matches!(e, egui::Event::PointerButton { .. })) && n + 1 < raw.events.len() {
+            self.input.events = raw.events.split_off(n + 1);
+            self.touch();
+        }
         raw.time = Some(self.time());
         raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(size[0] as f32 / ppp, size[1] as f32 / ppp)));
         raw.max_texture_side = Some(self.gpu.device.limits().max_texture_dimension_2d as usize);
