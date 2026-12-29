@@ -33,10 +33,17 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, win: &mut Win) {
         q.add_space(6.0);
         record(&mut q, ed);
         jobs(&mut q, ed);
+        let label = tr("Connect to AI");
+        let need = q.painter().layout_no_wrap(label.into(), bold(13.0), TEXT).size().x + 48.0;
+        if q.min_rect().left() - used > need + 12.0 && r.width() >= 1130.0 {
+            if button(&mut q, Some(WAND), label, false).clicked() { ed.connect_ai(); }
+        } else if q.min_rect().left() - used > 42.0 {
+            if tool(&mut q, WAND, false, 32.0, label).clicked() { ed.connect_ai(); }
+        }
         let end = q.min_rect().left();
         let w = 190.0;
         if used + w + 20.0 < end { let c = r.center().x.clamp(used + w * 0.5 + 6.0, end - w * 0.5 - 6.0); let mut m = ui.new_child(egui::UiBuilder::new().id_salt("mid").max_rect(Rect::from_center_size(pos2(c, r.center().y), vec2(w, HIGH))).layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight))); shape(&mut m, ed); }
-    } else { if tool(&mut q, SETTINGS, false, 32.0, tr("Settings")).clicked() { ed.dialog = Some(Dialog::Settings); } jobs(&mut q, ed); }
+    } else { if tool(&mut q, SETTINGS, false, 32.0, tr("Settings")).clicked() { ed.dialog = Some(Dialog::Settings); } if button(&mut q, Some(WAND), tr("Connect to AI"), false).clicked() { ed.connect_ai(); } jobs(&mut q, ed); }
 }
 pub fn window_button(ui: &mut Ui, icon: Icon, tip: &str, close: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(34.0, 30.0), Sense::click());
@@ -162,6 +169,7 @@ fn menu(ui: &mut Ui, ed: &mut Editor) {
         if go(ui, RECORD, "Record…", "Ctrl+R") { ed.record(); }
         rule(ui);
         if go(ui, KEYBOARD, "Shortcuts", "F1") { ed.dialog = Some(Dialog::Keys); }
+        if go(ui, WAND, "Connect to AI", "") { ed.connect_ai(); }
         if go(ui, SETTINGS, "Settings", "Ctrl+,") { ed.dialog = Some(Dialog::Settings); }
         if close { ui.close(); }
     });

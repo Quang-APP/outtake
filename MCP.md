@@ -8,6 +8,22 @@ Install the normal Linux package (`./install.sh` after extracting); the broker i
 
 Provide one or more explicit `--root` directories. Relative paths work only with one root; absolute paths are required when several roots are configured. Include the folders holding project, assets, and desired exports. Use narrow directories, not your whole home drive.
 
+### Set up from the desktop app (recommended)
+
+Open **Connect to AI** from the top bar or **Settings → AI / MCP**. Choose a local MCP host and explicitly select the project folder it may access (or choose the current saved project's folder). **Test connection** launches the actual installed broker, checks MCP initialization, tools and app information, closes stdin, and requires a clean exit. It does not connect to the AI host or start FFmpeg/GPU. No server starts just by opening the dialog.
+
+Choose **Copy configuration**, **Copy setup command** (Codex/Copilot) or **Copy launch command** for other clients. For supported hosts, **Review configuration** shows the exact target and planned change; select the consent checkbox and **Apply configuration** to write only the Outtake entry. Close the AI client first to avoid competing config writes, then restart or reload it. Existing config bytes are backed up beside the file, unrelated settings are preserved, and a stale review or unrelated/customized Outtake entry is refused. Symbolic-link paths, malformed or nonstandard JSON, and unsupported structures require manual setup. The app never automatically reads client config contents on startup or opens client credentials.
+
+| Host | Global configuration |
+| --- | --- |
+| Codex CLI / local desktop agent | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` |
+| Claude Desktop | Linux: `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json` (default `~/.config/Claude/...`); Windows: `%APPDATA%\Claude\claude_desktop_config.json` |
+| Cursor / Grok Build | `~/.cursor/mcp.json` |
+| GitHub Copilot CLI | `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json` |
+| Other local MCP clients | Copy the stdio configuration manually |
+
+This is local stdio, not a remote MCP endpoint for a website. A successful test verifies the broker; ask the AI host itself to list Outtake tools after restarting. The chosen scope limits project/media/export paths, not the AI client's other permissions or an OS sandbox. Save the original project, have the agent edit a new saved file, and reopen it in Outtake to view changes. The app and broker do not share a live editing session.
+
 ### Codex CLI
 
 ```sh

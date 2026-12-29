@@ -1,0 +1,16 @@
+[package]
+name = "outtake-mcp-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "On-demand, safe local AI client configuration for Outtake"
+
+[dependencies]
+serde_json.workspace = true
+toml_edit = { version = "0.25", features = ["parse", "display"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

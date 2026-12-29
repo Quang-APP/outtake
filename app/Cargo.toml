@@ -23,6 +23,7 @@ outtake-core.workspace = true
 outtake-render.workspace = true
 outtake-sound.workspace = true
 outtake-engine.workspace = true
+outtake-mcp-setup = { path = "../crates/mcp-setup" }
 outtake-record.workspace = true
 serde.workspace = true
 serde_json.workspace = true

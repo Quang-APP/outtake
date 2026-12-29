@@ -60,6 +60,7 @@ jobs:
           HOME="$RUNNER_TEMP/outtake-home" bash "$RUNNER_TEMP"/outtake-release/outtake-*/install.sh
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
           python3 crates/mcp/tests/stdio_smoke.py "$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp" --media --film
+          OUTTAKE_TEST_MCP="$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp" cargo test --locked -p outtake-mcp-setup real_packaged_broker_handshake
       - uses: actions/upload-artifact@v4
         with:
           name: outtake-linux

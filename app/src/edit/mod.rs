@@ -1,4 +1,5 @@
 //! The editor: what is open, what is chosen, and everything that can be done with it.
+pub mod ai_setup;
 pub mod bar;
 pub mod code;
 pub mod dialogs;
@@ -37,10 +38,10 @@ pub enum Goal { /// Only onto the shelf.
     Mend(Id), /// Into a place that a plan keeps free.
     Fill(Id) }
 #[derive(Clone, Debug)]
-pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder, Speech, Lines }
+pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder, Speech, Lines, AiRoot }
 enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>), Worked(&'static str, Option<tools::Then>) }
 
-pub enum Dialog { Export(Box<dialogs::Export>), Settings, Keys, Unsaved(After), New, Lost }
+pub enum Dialog { Export(Box<dialogs::Export>), Settings, Ai(Box<ai_setup::Setup>), Keys, Unsaved(After), New, Lost }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum After { Quit, Home, New(u32, u32), Pick }
 pub struct Toast { pub text: String, pub bad: bool, pub since: Instant, pub open: Option<PathBuf>, /// A fault worth telling: with a button that copies the details.
@@ -281,6 +282,10 @@ impl Editor {
     pub fn say(&mut self, s: impl Into<String>, bad: bool) { let text = s.into(); self.toasts.retain(|t| t.text != text); self.toasts.push(Toast { text, bad, since: Instant::now(), open: None, fault: false }); if self.toasts.len() > 4 { self.toasts.remove(0); } }
     /// Something didn't work that should have.
     pub fn fail(&mut self, s: impl Into<String>) { let s = s.into(); diary::line(&format!("told: {s}")); self.say(s, true); if let Some(t) = self.toasts.last_mut() { t.fault = true; } }
+    pub fn connect_ai(&mut self) {
+        let folder = self.open.as_ref().and_then(|o| o.path.as_ref()?.parent().map(PathBuf::from));
+        self.dialog = Some(Dialog::Ai(Box::new(ai_setup::Setup::new(folder))));
+    }
     pub fn pick(&mut self, what: Pick) {
         if self.picking { return; }
         self.picking = true;
@@ -297,6 +302,7 @@ impl Editor {
             Pick::Speech => desk::Ask { title: tr("I have the file already").into(), kinds: vec![("Whisper".into(), vec!["bin"])], ..blank },
             Pick::Lines => desk::Ask { title: tr("Save as .srt").into(), save: true, kinds: vec![(tr("Subtitles").into(), vec!["srt"])], name: format!("{name}.srt"), ..blank },
             Pick::Shader(..) => desk::Ask { title: tr("Open a shader").into(), kinds: vec![("Shader".into(), vec!["gdshader", "glsl", "frag", "txt"])], ..blank },
+            Pick::AiRoot => desk::Ask { title: tr("Choose project folder").into(), folder: true, ..blank },
             Pick::Folder => desk::Ask { title: tr("Choose a folder").into(), folder: true, ..blank },
         };
         let (tx, wake) = (self.tx.clone(), self.st.wake.clone());
@@ -343,6 +349,7 @@ impl Editor {
                         Pick::Speech => self.adopt(first),
                         Pick::Lines => self.save_lines(&first),
                         Pick::Folder => self.set.folder = Some(first),
+                        Pick::AiRoot => if let Some(Dialog::Ai(s)) = &mut self.dialog { s.select_root(first); },
                     }
                 }
             }

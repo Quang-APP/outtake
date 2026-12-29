@@ -50,7 +50,7 @@ fn plan(ui: &mut Ui, n: usize, w: f32, x: &crate::plans::Plan) -> bool {
     p.rect_filled(s, 4.0, deep(TAPES[(n * 2 + 1) % 8]));
     for i in 0..3 { let u = ((h * 1.4 - i as f32 * 0.2).clamp(0.0, 1.0) * std::f32::consts::PI).sin(); p.circle_filled(s.center() + vec2((i as f32 - 1.0) * 7.0, -3.0 * u), 1.9, ON.gamma_multiply(0.8)); }
     let t = p.with_clip_rect(r.shrink(6.0).intersect(ui.clip_rect()));
-    t.text(pos2(r.left() + 74.0, r.center().y - 9.0), Align2::LEFT_CENTER, tr(x.name), bold(13.5), TEXT);
+    t.text(pos2(r.left() + 74.0, r.center().y - 9.0), Align2::LEFT_CENTER, library::shorten(ui, tr(x.name), w - 84.0, 13.5), bold(13.5), TEXT);
     t.text(pos2(r.left() + 74.0, r.center().y + 10.0), Align2::LEFT_CENTER, library::shorten(ui, tr(x.about), w - 84.0, 11.5), font(11.5), DIM);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(x.name)));
     resp.clicked()
@@ -82,9 +82,9 @@ fn card_(ui: &mut Ui, n: usize, w: f32, name: &str, about: &str, art: impl FnOnc
     p.rect_stroke(r, 14.0, Stroke::new(1.0, LINE.lerp_to_gamma(HOVER, h)), StrokeKind::Inside);
     art(&p, Rect::from_min_size(r.min, vec2(w, 118.0)), h);
     p.text(pos2(r.left() + 16.0, r.bottom() - 42.0), Align2::LEFT_CENTER, name, bold(14.5), TEXT);
-    p.with_clip_rect(r.shrink(8.0).intersect(ui.clip_rect())).text(pos2(r.left() + 16.0, r.bottom() - 21.0), Align2::LEFT_CENTER, about, font(12.0), DIM);
+    p.with_clip_rect(r.shrink(8.0).intersect(ui.clip_rect())).text(pos2(r.left() + 16.0, r.bottom() - 21.0), Align2::LEFT_CENTER, library::shorten(ui, about, w - 30.0, 12.0), font(12.0), DIM);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    resp.clicked()
+    resp.on_hover_text(about).clicked()
 }
 /// The finished film to look into. Its picture moves while the pointer is on it.
 fn example(ui: &mut Ui, ed: &mut Editor, w: f32) {
@@ -108,15 +108,25 @@ fn example(ui: &mut Ui, ed: &mut Editor, w: f32) {
     p.set_opacity(k * p.opacity());
     let r = r.translate(vec2(0.0, 16.0 * (1.0 - k)));
     p.rect_filled(r, 14.0, PANEL.lerp_to_gamma(RAISED, h));
-    let f = Rect::from_min_max(pos2(r.right() - r.height() * tiles::WW as f32 / tiles::WH as f32, r.top()), r.max);
-    if let Some(t) = tex { p.add(egui::epaint::RectShape::filled(f, egui::CornerRadius { nw: 0, sw: 0, ne: 14, se: 14 }, Color32::WHITE).with_texture(t, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)))); }
+    let native_w = r.height() * tiles::WW as f32 / tiles::WH as f32;
+    let image_w = native_w.min((r.width() - 300.0).max(r.width() * 0.40));
+    let f = Rect::from_min_max(pos2(r.right() - image_w, r.top()), r.max);
+    if let Some(t) = tex {
+        let span = (image_w / native_w).min(1.0);
+        let uv = Rect::from_min_max(pos2((1.0 - span) * 0.5, 0.0), pos2((1.0 + span) * 0.5, 1.0));
+        p.add(egui::epaint::RectShape::filled(f, egui::CornerRadius { nw: 0, sw: 0, ne: 14, se: 14 }, Color32::WHITE).with_texture(t, uv));
+    }
     p.rect_stroke(r, 14.0, Stroke::new(1.0, LINE.lerp_to_gamma(HOVER, h)), StrokeKind::Inside);
     let c = pos2(r.left() + 44.0, r.center().y);
     p.circle_filled(c, 21.0 + 1.5 * h, ON);
     p.add(egui::Shape::convex_polygon(vec![c + vec2(-6.0, -9.0), c + vec2(10.0, 0.0), c + vec2(-6.0, 9.0)], ON_TEXT, Stroke::NONE));
-    p.text(pos2(r.left() + 84.0, r.center().y - 11.0), Align2::LEFT_CENTER, tr("Open the example"), bold(16.0), TEXT);
-    let g = ui.painter().layout(tr("A short trailer with keys, effects and sounds to take apart.").into(), font(12.5), DIM, f.left() - r.left() - 104.0);
-    p.galley(pos2(r.left() + 84.0, r.center().y + 3.0), g, DIM);
+    let text_w = (f.left() - r.left() - 104.0).max(48.0);
+    let title = ui.painter().layout(tr("Open the example").into(), bold(16.0), TEXT, text_w);
+    let desc = ui.painter().layout(tr("A short trailer with keys, effects and sounds to take apart.").into(), font(12.5), DIM, text_w);
+    let y = (r.center().y - (title.size().y + 5.0 + desc.size().y) * 0.5).max(r.top() + 8.0);
+    let text_painter = p.with_clip_rect(Rect::from_min_max(r.min + vec2(80.0, 5.0), pos2(f.left() - 8.0, r.bottom() - 5.0)).intersect(ui.clip_rect()));
+    text_painter.galley(pos2(r.left() + 84.0, y), title.clone(), TEXT);
+    text_painter.galley(pos2(r.left() + 84.0, y + title.size().y + 5.0), desc, DIM);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Open the example")));
     if resp.clicked() { ed.sample(); }
 }

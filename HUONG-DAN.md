@@ -2,6 +2,8 @@
 
 Tên Outtake chỉ là tên tạm, đổi lúc nào cũng được.
 
+**Chỉnh sửa bằng AI:** Mở **Kết nối AI** trên thanh trên cùng hoặc Cài đặt → AI / MCP, chọn ứng dụng AI cục bộ và thư mục dự án, kiểm tra máy chủ rồi xem trước cấu hình. Xem [MCP.md](MCP.md).
+
 ## Cài
 
 **Linux:** giải nén `outtake-…-linux-x86_64.tar.xz`, mở terminal trong thư mục đó, chạy `./install.sh`. App hiện trong menu ứng dụng. Cập nhật thì làm y vậy với bản mới. Gỡ: `./install.sh --remove`.

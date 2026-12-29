@@ -7,6 +7,8 @@ Records your game and cuts the video. For Linux and Windows, in Rust. (Outtake i
 - **Helpers**: subtitles in Vietnamese and English on your own machine, wide to vertical, pauses out, zoom to the clicks, before and after, timelapse.
 - **Screenshots** with arrows, boxes, numbers and text drawn on them.
 
+**AI editing:** Use **Connect to AI** in the top bar or Settings → AI / MCP to configure a local client, select a project scope, and test the installed server. See [MCP.md](MCP.md).
+
 ## On-demand MCP for AI agents
 
 Outtake includes a lightweight local stdio MCP broker and a lazy native media worker. See [MCP setup, editing workflow and safety](MCP.md). No background service or GUI startup required.

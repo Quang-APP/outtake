@@ -2467,3 +2467,209 @@ chỗ phóng đã thêm
 More preview controls
 Thêm điều khiển xem trước
 
+AI / MCP
+AI / MCP
+
+Connect to AI
+Kết nối AI
+
+Connect a local AI client to your project folder. Outtake starts its MCP server only when needed.
+Kết nối ứng dụng AI cục bộ với thư mục dự án. Outtake chỉ khởi động máy chủ MCP khi cần.
+
+Choose project folder
+Chọn thư mục dự án
+
+1. Choose your AI client
+1. Chọn ứng dụng AI
+
+Other MCP client
+Ứng dụng MCP khác
+
+Use any local MCP client that supports stdio. Copy the configuration below.
+Dùng ứng dụng MCP cục bộ bất kỳ hỗ trợ stdio. Sao chép cấu hình bên dưới.
+
+Client installation or configuration detected
+Đã phát hiện ứng dụng hoặc cấu hình
+
+Client not detected. You can still prepare its configuration.
+Chưa phát hiện ứng dụng. Bạn vẫn có thể chuẩn bị cấu hình.
+
+For the local Codex CLI or desktop agent, not the ChatGPT website.
+Dành cho Codex CLI hoặc agent trên máy tính, không phải trang web ChatGPT.
+
+2. Choose a project folder
+2. Chọn thư mục dự án
+
+The AI can read and edit projects, media and exports within this folder. Choose only files you want it to access.
+AI có thể đọc và sửa dự án, tệp media và bản xuất trong thư mục này. Chỉ chọn dữ liệu bạn muốn AI truy cập.
+
+No project folder selected
+Chưa chọn thư mục dự án
+
+Use current project folder
+Dùng thư mục dự án hiện tại
+
+3. Test connection
+3. Kiểm tra kết nối
+
+Test connection
+Kiểm tra kết nối
+
+Server verified
+Đã xác minh máy chủ
+
+tools
+công cụ
+
+Native media worker found
+Đã tìm thấy bộ xử lý media
+
+Native media worker missing; rendering is unavailable
+Thiếu bộ xử lý media; không thể kết xuất
+
+The test process stopped. This verifies Outtake, not whether your AI client is connected.
+Tiến trình kiểm tra đã dừng. Kết quả xác minh Outtake, không phải kết nối của ứng dụng AI.
+
+The Outtake MCP executable is missing.
+Thiếu tệp thực thi Outtake MCP.
+
+Install the full Outtake package with its MCP executable beside the app, then reopen this dialog.
+Cài đặt bản Outtake đầy đủ có tệp MCP cạnh ứng dụng, sau đó mở lại hộp thoại này.
+
+4. Configure your client
+4. Cấu hình ứng dụng AI
+
+The client configuration folder could not be located. Use the copied configuration manually.
+Không tìm được thư mục cấu hình. Hãy sao chép cấu hình và thêm thủ công.
+
+Copy configuration
+Sao chép cấu hình
+
+Copy setup command
+Sao chép lệnh thiết lập
+
+Copy launch command
+Sao chép lệnh chạy
+
+Copy either the complete MCP entry or the command. Do not replace unrelated settings.
+Sao chép mục MCP hoặc lệnh. Không ghi đè những cài đặt khác.
+
+Review configuration
+Xem trước cấu hình
+
+Outtake is already configured for this folder. Nothing needs to change.
+Outtake đã được cấu hình cho thư mục này. Không cần thay đổi.
+
+Create a new configuration
+Tạo cấu hình mới
+
+Add the Outtake entry
+Thêm mục Outtake
+
+Update the Outtake entry
+Cập nhật mục Outtake
+
+Previous project folder
+Thư mục dự án trước đó
+
+Close the AI client before applying. Other settings are preserved and an existing file is backed up.
+Đóng ứng dụng AI trước khi áp dụng. Giữ nguyên các cài đặt khác và sao lưu tệp hiện có.
+
+I agree to write this Outtake entry to the configuration shown above.
+Tôi đồng ý ghi mục Outtake vào tệp cấu hình ở trên.
+
+Apply configuration
+Áp dụng cấu hình
+
+Configuration saved
+Đã lưu cấu hình
+
+Backup
+Bản sao lưu
+
+Writing configuration…
+Đang ghi cấu hình…
+
+Restart or reload the AI client, then ask it to list Outtake tools. The client starts the server for its session; no service runs in the background.
+Khởi động lại hoặc tải lại ứng dụng AI, rồi yêu cầu liệt kê công cụ Outtake. Ứng dụng AI tự chạy máy chủ trong phiên làm việc; không có dịch vụ chạy nền.
+
+Save your project before AI editing. Reopen the saved file to see changes; the server does not control the live editor.
+Lưu dự án trước khi AI chỉnh sửa. Mở lại tệp đã lưu để xem thay đổi; máy chủ không điều khiển trình chỉnh sửa đang mở.
+
+Configuration write ended unexpectedly.
+Quá trình ghi cấu hình đã dừng bất ngờ.
+
+Could not start the configuration write.
+Không thể bắt đầu ghi cấu hình.
+
+An unrelated or customized Outtake entry already exists. It was not overwritten.
+Một mục Outtake khác hoặc đã tùy chỉnh hiện có. Không ghi đè mục đó.
+
+Another configuration write may be in progress. Please retry.
+Có thể một tiến trình khác đang ghi cấu hình. Vui lòng thử lại.
+
+Choose an existing project folder, not the entire drive.
+Chọn một thư mục dự án có sẵn, không chọn toàn bộ ổ đĩa.
+
+Choose an existing project folder.
+Chọn một thư mục dự án có sẵn.
+
+Could not safely write the client configuration.
+Không thể ghi cấu hình ứng dụng AI một cách an toàn.
+
+Linked configuration paths require manual setup.
+Đường dẫn có liên kết cần cấu hình thủ công.
+
+The MCP server test failed.
+Kiểm tra máy chủ MCP thất bại.
+
+The MCP server test was cancelled.
+Đã hủy kiểm tra máy chủ MCP.
+
+The MCP server did not exit within the test timeout.
+Máy chủ MCP không dừng trong thời gian kiểm tra.
+
+The client configuration changed after review. Review it again.
+Cấu hình đã thay đổi sau khi xem trước. Hãy xem lại.
+
+The client configuration is invalid or unsupported. Copy the entry and merge it manually.
+Cấu hình không hợp lệ hoặc không được hỗ trợ. Sao chép mục và thêm thủ công.
+
+The client configuration is not a regular file.
+Tệp cấu hình không phải tệp thông thường.
+
+The client configuration is too large for automatic setup.
+Tệp cấu hình quá lớn để thiết lập tự động.
+
+The client configuration path must be absolute.
+Đường dẫn cấu hình phải là đường dẫn tuyệt đối.
+
+The configuration changed during verification. Check it manually.
+Cấu hình đã thay đổi trong lúc xác minh. Hãy kiểm tra thủ công.
+
+The configuration parent is not a folder.
+Đường dẫn chứa tệp cấu hình không phải thư mục.
+
+The path contains unsupported control or variable characters.
+Đường dẫn chứa ký tự điều khiển hoặc biến không được hỗ trợ.
+
+The path is not valid UTF-8.
+Đường dẫn không phải UTF-8 hợp lệ.
+
+This client needs manual configuration.
+Ứng dụng này cần cấu hình thủ công.
+
+This is not the Outtake MCP executable.
+Đây không phải tệp thực thi Outtake MCP.
+
+Show configuration
+Hiện cấu hình
+
+Configuration review ended unexpectedly.
+Quá trình xem trước cấu hình đã dừng bất ngờ.
+
+Could not start configuration review.
+Không thể bắt đầu xem trước cấu hình.
+
+Reviewing configuration…
+Đang xem trước cấu hình…
