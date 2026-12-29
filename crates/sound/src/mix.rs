@@ -40,10 +40,12 @@ impl Voice {
 }
 /// Mixes piece after piece. Asked for anything but the next piece it jumps there.
 pub struct Mixer { pub project: Arc<Project>, voices: HashMap<Id, Voice>, turn: u64, lid: Lid, duck: HashMap<Id, f32>, /// The loudest of each track since it was last looked at.
-    pub peaks: HashMap<Id, [f32; 2]>, pub all: [f32; 2], pub solo_clip: Option<Id> }
+    pub peaks: HashMap<Id, [f32; 2]>, pub all: [f32; 2], pub solo_clip: Option<Id>, offline:bool }
 pub const STEP: usize = 480;
 impl Mixer {
-    pub fn new(project: Arc<Project>) -> Mixer { Mixer { project, voices: HashMap::new(), turn: 0, lid: Lid::default(), duck: HashMap::new(), peaks: HashMap::new(), all: [0.0; 2], solo_clip: None } }
+    pub fn new(project: Arc<Project>) -> Mixer { Mixer { project, voices: HashMap::new(), turn: 0, lid: Lid::default(), duck: HashMap::new(), peaks: HashMap::new(), all: [0.0; 2], solo_clip: None,offline:false } }
+    /// Sequential export never revisits inactive voices; release decoder/effect buffers as soon as a clip leaves the mix.
+    pub fn new_offline(project:Arc<Project>)->Mixer{let mut m=Self::new(project);m.offline=true;m}
     pub fn jumped(&mut self) { for v in self.voices.values_mut() { v.next = i64::MIN; } self.lid = Lid::default(); }
     /// 480 pairs, starting at this sample of the timeline.
     pub fn step(&mut self, at: i64, out: &mut [f32]) {
@@ -86,7 +88,7 @@ impl Mixer {
         }
         self.lid.run(out);
         for x in out.chunks_exact(2) { self.all[0] = self.all[0].max(x[0].abs()); self.all[1] = self.all[1].max(x[1].abs()); }
-        if self.turn % 200 == 0 { let t = self.turn; self.voices.retain(|_, v| t - v.used < 300); }
+        if self.offline{let t=self.turn;self.voices.retain(|_,v|v.used==t);}else if self.turn % 200 == 0 { let t = self.turn; self.voices.retain(|_, v| t - v.used < 300); }
     }
     fn clip(&mut self, p: &Project, c: &Clip, at: i64, sum: &mut [f32]) {
         let What::Sound { media, stream } = c.what else { return };

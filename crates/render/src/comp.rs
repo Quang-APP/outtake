@@ -2,7 +2,7 @@
 use crate::{gpu::{CANVAS, Gpu}, raster, text::Texts};
 use outtake_core::{Blend, Clip, Cut, Fx, Id, Mask, MaskKind, Media, Project, SEC, T, What, moves::{self, Shift}, secs};
 use outtake_ff::{Curve, Frame, Pixels};
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::{HashMap,HashSet}, sync::Arc};
 
 /// A picture on the card, ready to be laid somewhere.
 pub struct Pic { pub a: wgpu::Texture, pub b: Option<wgpu::Texture>, pub kind: Kind, /// As it is shown, in its own pixels.
@@ -69,6 +69,7 @@ pub struct Comp {
     pub g: Arc<Gpu>, bind: wgpu::BindGroupLayout, layout: wgpu::PipelineLayout, dummy: wgpu::TextureView, dummy3: wgpu::TextureView,
     m_place: wgpu::ShaderModule, m_comp: wgpu::ShaderModule, pipes: HashMap<(&'static str, wgpu::TextureFormat, bool), wgpu::RenderPipeline>, fx: HashMap<String, Option<(wgpu::RenderPipeline, Option<wgpu::RenderPipeline>)>>, own: HashMap<u64, Result<wgpu::RenderPipeline, String>>,
     pool: Vec<(Tex, u32)>, pub texts: Texts, shapes: HashMap<Id, (u64, Arc<Pic>)>, blocks: HashMap<Id, (u64, Arc<Pic>, f32)>, outlines: HashMap<Id, (u64, wgpu::TextureView)>, age: u32,
+    pub offline:bool, used_shapes:HashSet<Id>,used_blocks:HashSet<Id>,used_masks:HashSet<Id>,
 }
 struct Now<'a> { p: &'a Project, t: T, w: u32, h: u32 }
 impl Now<'_> { fn wide(&self) -> f32 { self.w as f32 / self.h as f32 } fn scale(&self) -> f32 { self.h as f32 / 1080.0 } }
@@ -92,7 +93,7 @@ impl Comp {
         let m_comp = g.shader("comp", &[BASE, include_str!("shaders/comp.wgsl")]);
         let mut texts = Texts::new();
         texts.pipe = Some(Texts::pipeline(&g, &layout));
-        Comp { bind, layout, dummy, dummy3, m_place, m_comp, pipes: HashMap::new(), fx: HashMap::new(), own: HashMap::new(), pool: vec![], texts, shapes: HashMap::new(), blocks: HashMap::new(), outlines: HashMap::new(), age: 0, g }
+        Comp { bind, layout, dummy, dummy3, m_place, m_comp, pipes: HashMap::new(), fx: HashMap::new(), own: HashMap::new(), pool: vec![], texts, shapes: HashMap::new(), blocks: HashMap::new(), outlines: HashMap::new(), age:0,offline:false,used_shapes:HashSet::new(),used_blocks:HashSet::new(),used_masks:HashSet::new(),g }
     }
     fn sheet(&mut self, w: u32, h: u32) -> Tex {
         for (t, age) in &mut self.pool { if Arc::strong_count(t) == 1 && t.t.width() == w && t.t.height() == h { *age = self.age; return t.clone(); } }
@@ -216,6 +217,7 @@ impl Comp {
                 let d = self.dims(n.p, c, t, n.w, n.h);
                 let k = zoom(c, t);
                 let key = { use std::hash::{Hash, Hasher}; let mut h = std::hash::DefaultHasher::new(); format!("{:?}", (s.figure, s.fill, s.fill2, s.edge, s.edge_color, s.round, d, k, n.h)).hash(&mut h); h.finish() };
+                if self.offline{self.used_shapes.insert(c.id);}
                 if self.shapes.get(&c.id).is_none_or(|x| x.0 != key) { let i = raster::shape(s, d.x / n.h as f32, d.y / n.h as f32, n.h as f32 * k)?; let mut p = Pic::image(&self.g, &i); (p.w, p.h) = (p.w / k, p.h / k); self.shapes.insert(c.id, (key, Arc::new(p))); }
                 let p = self.shapes[&c.id].1.clone();
                 let g = glam::vec2(p.w, p.h) / d;
@@ -249,6 +251,7 @@ impl Comp {
         let still = Texts::still(x);
         let key = { use std::hash::{Hash, Hasher}; let mut h = std::hash::DefaultHasher::new(); format!("{x:?} {px} {}", if still { 0 } else { t }).hash(&mut h); h.finish() };
         let grow = glam::vec2(tw as f32, th as f32) / glam::vec2(bw, bh);
+        if self.offline{self.used_blocks.insert(c.id);}
         if let Some((k0, p, _)) = self.blocks.get(&c.id) && *k0 == key { return Some((p.clone(), d, grow)); }
         let old = self.blocks.remove(&c.id).and_then(|b| Arc::try_unwrap(b.1).ok()).filter(|p| p.a.width() == tw && p.a.height() == th);
         let p = old.unwrap_or_else(|| Pic { a: g.texture(tw, th, CANVAS, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT), b: None, kind: Kind::Dressed, w: 0.0, h: 0.0, turn: 0, full: true, matrix: 709, curve: Curve::Sdr });
@@ -363,6 +366,7 @@ impl Comp {
             let mut hs = std::hash::DefaultHasher::new();
             (pts.iter().flatten().map(|f| f.to_bits()).collect::<Vec<_>>(), n.w, n.h).hash(&mut hs);
             let key = hs.finish();
+            if self.offline{self.used_masks.insert(m.id);}
             if self.outlines.get(&m.id).is_none_or(|o| o.0 != key) { let Some(d) = raster::outline(&pts, n.w, n.h) else { return from }; let x = self.g.texture(n.w, n.h, wgpu::TextureFormat::R8Unorm, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST); self.g.fill(&x, &d, n.w); self.outlines.insert(m.id, (key, x.create_view(&Default::default()))); }
             pen = Some(self.outlines[&m.id].1.clone());
             u.p[5] = 0.0;
@@ -390,8 +394,10 @@ impl Comp {
     /// Everything at one moment. The picture stays valid until the next call.
     pub fn paint(&mut self, p: &Project, t: T, w: u32, h: u32, eyes: &mut dyn Eyes) -> Arc<Sheet> {
         self.age += 1;
+        let text_mark=self.texts.frame_mark();
+        if self.offline{self.used_shapes.clear();self.used_blocks.clear();self.used_masks.clear();}
         let age = self.age;
-        self.pool.retain(|(x, a)| Arc::strong_count(x) > 1 || age - a < 90);
+        self.pool.retain(|(x,a)|Arc::strong_count(x)>1||age-*a<if self.offline{3}else{90});
         let n = Now { p, t, w, h };
         let mut e = self.g.device.create_command_encoder(&Default::default());
         let mut base = self.sheet(w, h);
@@ -436,7 +442,7 @@ impl Comp {
         }
         self.g.queue.submit([e.finish()]);
         // What belongs to clips that are gone.
-        if self.age % 240 == 0 { let ids: std::collections::HashSet<Id> = p.clips().map(|c| c.id).collect(); self.shapes.retain(|k, _| ids.contains(k)); self.blocks.retain(|k, _| ids.contains(k)); let ms: std::collections::HashSet<Id> = p.clips().flat_map(|c| c.masks.iter().map(|m| m.id)).collect(); self.outlines.retain(|k, _| ms.contains(k)); }
+        if self.offline{self.texts.trim_frame(text_mark);self.shapes.retain(|id,_|self.used_shapes.contains(id));self.blocks.retain(|id,_|self.used_blocks.contains(id));self.outlines.retain(|id,_|self.used_masks.contains(id));}else if self.age % 240 == 0 { let ids: std::collections::HashSet<Id> = p.clips().map(|c| c.id).collect(); self.shapes.retain(|k, _| ids.contains(k)); self.blocks.retain(|k, _| ids.contains(k)); let ms: std::collections::HashSet<Id> = p.clips().flat_map(|c| c.masks.iter().map(|m| m.id)).collect(); self.outlines.retain(|k, _| ms.contains(k)); }
         base
     }
     fn over(&mut self, e: &mut wgpu::CommandEncoder, n: &Now, layer: Tex, base: Tex, b: Blend, k: f32) -> Tex {

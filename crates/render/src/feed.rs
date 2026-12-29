@@ -13,16 +13,16 @@ struct Out { /// Where the film's first picture is, once one from before it was 
     head: Option<i64>, frames: VecDeque<Frame>, /// The wish these belong to.
     turn: u64, ended: bool, broken: Option<String> }
 struct Post { ask: Mutex<Ask>, bell: Condvar, out: Mutex<Out>, news: Condvar }
-struct Lane { path: PathBuf, clip: Id, post: Arc<Post>, shown: Option<(i64, Arc<Pic>)>, spare: Option<Pic>, used: Instant }
-impl Drop for Lane { fn drop(&mut self) { self.post.ask.lock().unwrap().quit = true; self.post.bell.notify_all(); } }
+struct Lane { path: PathBuf, clip: Id, post: Arc<Post>, shown: Option<(i64, Arc<Pic>)>, spare: Option<Pic>, used: Instant, join:Option<std::thread::JoinHandle<()>> }
+impl Drop for Lane { fn drop(&mut self) { {let mut a=self.post.ask.lock().unwrap();a.quit=true;a.turn+=1;} self.post.bell.notify_all();if let Some(j)=self.join.take(){let _=j.join();} } }
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
 impl Lane {
-    fn new(path: &Path, card: bool, wake: Wake) -> Lane {
+    fn new(path: &Path, card: bool, exact:bool,wake: Wake) -> Lane {
         let post = Arc::new(Post { ask: Mutex::default(), bell: Condvar::new(), out: Mutex::default(), news: Condvar::new() });
         let (p, q) = (post.clone(), path.to_path_buf());
-        let _ = std::thread::Builder::new().name("film".into()).spawn(move || run(&p, &q, card, wake));
-        Lane { path: path.into(), clip: 0, post, shown: None, spare: None, used: Instant::now() }
+        let worker = std::thread::Builder::new().name("film".into()).spawn(move || run(&p, &q, card,exact,wake)).ok();
+        Lane { path: path.into(), clip: 0, post, shown: None, spare: None, used: Instant::now(),join:if exact{worker}else{None} }
     }
     fn wish(&self, at: i64, step: i64, ahead: usize, jump: bool) -> u64 {
         let mut a = self.post.ask.lock().unwrap();
@@ -43,8 +43,8 @@ fn covers(o: &Out, at: i64, back: bool) -> Option<usize> {
     if i == 0 { return o.frames.front().filter(|f| Some(f.t) == o.head).map(|_| 0); }
     (i < o.frames.len() || o.ended || o.frames[i - 1].t + o.frames[i - 1].long > at).then(|| i - 1)
 }
-fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
-    let mut r = match Reader::open(path, Want { card, ..Default::default() }) { Ok(r) => r, Err(e) => { let mut o = p.out.lock().unwrap(); o.broken = Some(e.0); o.ended = true; drop(o); p.news.notify_all(); wake(); return } };
+fn run(p: &Post, path: &Path, card: bool, exact:bool,wake: Wake) {
+    let mut r = match Reader::open(path, Want { card,threads:if exact{2}else{0},..Default::default() }) { Ok(r) => r, Err(e) => { let mut o = p.out.lock().unwrap(); o.broken = Some(e.0); o.ended = true; drop(o); p.news.notify_all(); wake(); return } };
     let mut done = Ask::default();
     loop {
         // What is wanted now?
@@ -65,7 +65,7 @@ fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
         };
         let new = a.turn != done.turn;
         let put = |f: Option<Frame>, first: bool, ended: bool| { let mut o = p.out.lock().unwrap(); if first { o.frames.clear(); o.turn = a.turn; } if let Some(f) = f { if first && f.t > a.at { o.head = Some(f.t); } if o.frames.back().is_none_or(|l| l.t != f.t) { o.frames.push_back(f); } } o.ended = ended; drop(o); p.news.notify_all(); };
-        let stale = || p.ask.lock().is_ok_and(|n| n.turn != a.turn);
+        let stale = || p.ask.lock().is_ok_and(|n| n.quit||n.turn != a.turn);
         if a.step == 0 {
             let f = r.at_or(a.at, stale).ok().flatten();
             put(f, true, true);
@@ -83,7 +83,7 @@ fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
         } else {
             // Backwards: a stretch is read forwards and handed out from its end.
             let to = if new { a.at } else { p.out.lock().unwrap().frames.back().map_or(a.at, |f| f.t - 1) };
-            let n = (a.ahead as i64).max(6);
+            let n = (a.ahead as i64).max(if exact{2}else{6});
             let mut v: Vec<Frame> = vec![];
             let mut head = to < 0;
             for k in (0..n).rev() { let t = to - k * a.step.abs().max(r.step()); if t < 0 { continue; } if let Ok(Some(f)) = r.at_or(t, stale) && { head |= f.t > t; true } && v.last().is_none_or(|l| l.t < f.t) { v.push(f); } if stale() { break; } }
@@ -102,21 +102,23 @@ fn run(p: &Post, path: &Path, card: bool, wake: Wake) {
 }
 
 pub struct Feed {
-    g: Arc<Gpu>, wake: Wake, lanes: Vec<Lane>, images: HashMap<(Id, u32), Arc<Pic>>, loading: Arc<Mutex<HashMap<(Id, u32), Option<raster::Image>>>>, cubes: HashMap<String, Option<Arc<wgpu::Texture>>>,
+    g: Arc<Gpu>, wake: Wake, lanes: Vec<Lane>, images: HashMap<(Id, u32), Arc<Pic>>, image_used:HashSet<Id>, loading: Arc<Mutex<HashMap<(Id, u32), Option<raster::Image>>>>, cubes: HashMap<String, Option<Arc<wgpu::Texture>>>,cube_used:HashSet<String>,
     /// Smaller copies of heavy films, only for looking at.
     pub light: HashMap<Id, PathBuf>, pub takes: HashMap<Id, Arc<Take>>, /// Waits for the right picture instead of showing the nearest one.
     pub exact: bool, pub card: bool, busy: HashSet<Id>, /// Speed of the playhead; 0 while it stands.
     rate: f64, one: i64, now: T, jump: bool, pub late: u32,
 }
 impl Feed {
-    pub fn new(g: Arc<Gpu>, wake: impl Fn() + Send + Sync + 'static) -> Feed { Feed { g, wake: Arc::new(wake), lanes: vec![], images: HashMap::new(), loading: Arc::default(), cubes: HashMap::new(), light: HashMap::new(), takes: HashMap::new(), exact: false, card: true, busy: HashSet::new(), rate: 0.0, one: 16_667, now: 0, jump: false, late: 0 } }
+    pub fn new(g: Arc<Gpu>, wake: impl Fn() + Send + Sync + 'static) -> Feed { Feed { g, wake: Arc::new(wake), lanes: vec![], images: HashMap::new(), image_used:HashSet::new(), loading: Arc::default(), cubes: HashMap::new(),cube_used:HashSet::new(),light: HashMap::new(), takes: HashMap::new(), exact: false, card: true, busy: HashSet::new(), rate: 0.0, one: 16_667, now: 0, jump: false, late: 0 } }
     /// Before a moment is painted. `rate` says how fast the playhead runs, `jump` that it was put elsewhere.
     pub fn ready(&mut self, p: &Project, t: T, rate: f64, jump: bool) {
         (self.rate, self.one, self.jump) = (rate, us(p.fps.one()), jump);
         self.now = t;
         self.busy.clear();
+        if self.exact{self.images.retain(|k,_|self.image_used.contains(&k.0));self.image_used.clear();self.cubes.retain(|k,_|self.cube_used.contains(k));self.cube_used.clear();}
         let mut soon = vec![];
-        let ahead = if rate > 0.0 || self.exact { SEC * 7 / 10 } else { 0 };
+        // One short upcoming source window hides decoder startup on cuts without retaining old lanes.
+        let ahead=if self.exact{SEC/5}else if rate>0.0{SEC*7/10}else{0};
         for tr in p.pictures.iter().filter(|x| p.plays(x)) {
             let i = tr.clips.partition_point(|c| c.at <= t);
             let half = |k: usize| tr.clips.get(k).and_then(|c| c.cut.as_ref()).map_or(0, |x| x.long / 2 + p.fps.one());
@@ -130,8 +132,15 @@ impl Feed {
                 }
             }
         }
-        for c in soon { if let What::Film { media } = c.what && let Some(m) = p.media(media).cloned() { let first = c.source_us(-(c.cut.as_ref().map_or(0, |x| x.long / 2))).max(0); let n = self.lane(&c, &m, first); let step = self.step(&c, 0).max(1); let l = &mut self.lanes[n]; l.used = Instant::now(); l.wish(first, step, 3, false); } }
-        self.lanes.retain(|l| self.busy.contains(&l.clip) || l.used.elapsed() < Duration::from_secs(4));
+        for c in soon { if let What::Film { media } = c.what && let Some(m) = p.media(media).cloned() { let first = c.source_us(-(c.cut.as_ref().map_or(0, |x| x.long / 2))).max(0); let n = self.lane(&c, &m, first); let step = self.step(&c, 0).max(1); let l = &mut self.lanes[n]; l.used = Instant::now(); l.wish(first,step,if self.exact{2}else{3},false); } }
+        if self.exact {
+            // Export waits for the exact frame, so keep only the active transition
+            // lanes and at most one same-file decoder eligible for immediate reuse.
+            // Real-time preview keeps its existing four-second look-behind cache.
+            let needed:HashSet<PathBuf>=self.busy.iter().filter_map(|id|p.clip(*id)).filter_map(|c|if let What::Film{media}=c.what{p.media(media).map(|m|PathBuf::from(&m.path))}else{None}).collect();
+            let mut kept:HashSet<PathBuf>=self.lanes.iter().filter(|l|self.busy.contains(&l.clip)).map(|l|l.path.clone()).collect();
+            self.lanes.retain(|l|self.busy.contains(&l.clip)||(needed.contains(&l.path)&&kept.insert(l.path.clone())));
+        }else{self.lanes.retain(|l|self.busy.contains(&l.clip)||l.used.elapsed()<Duration::from_secs(4));}
     }
     fn step(&self, c: &Clip, t: T) -> i64 { let s = (self.one as f64 * self.rate.abs().max(if self.exact { 1.0 } else { 0.0 }) * c.speed.at(t) as f64) as i64; if c.back != (self.rate < 0.0) { -s } else { s } }
     fn lane(&mut self, c: &Clip, m: &Media, at: i64) -> usize {
@@ -141,7 +150,7 @@ impl Feed {
         let free = self.lanes.iter().enumerate().filter(|(_, l)| l.path == path && !self.busy.contains(&l.clip)).min_by_key(|(_, l)| (l.post.ask.lock().unwrap().at - at).abs()).map(|x| x.0);
         if let Some(i) = free { self.lanes[i].clip = c.id; return i; }
         if self.lanes.len() >= 10 && let Some(i) = self.lanes.iter().enumerate().filter(|(_, l)| !self.busy.contains(&l.clip)).min_by_key(|(_, l)| l.used).map(|x| x.0) { self.lanes.swap_remove(i); }
-        let mut l = Lane::new(&path, self.card, self.wake.clone());
+        let mut l = Lane::new(&path,self.card,self.exact,self.wake.clone());
         l.clip = c.id;
         self.lanes.push(l);
         self.lanes.len() - 1
@@ -177,7 +186,7 @@ impl Eyes for Feed {
         let v = self.step(c, self.now - c.at);
         let at = at.clamp(0, us(m.long).max(0));
         let (g, exact, jump) = (self.g.clone(), self.exact, self.jump);
-        let ahead = if exact { 6 } else { 7 };
+        let ahead = if exact { 2 } else { 7 };
         let step = if exact || self.rate != 0.0 { v } else { 0 };
         let l = &mut self.lanes[n];
         l.used = Instant::now();
@@ -196,6 +205,7 @@ impl Eyes for Feed {
         l.shown.as_ref().map(|s| s.1.clone())
     }
     fn image(&mut self, m: &Media, long: f32) -> Option<Arc<Pic>> {
+        if self.exact{self.image_used.insert(m.id);}
         // Drawings are drawn as large as they are shown, in steps; photographs halved as often as it can't be seen.
         let size = if m.kind == MediaKind::Vector { ((long.clamp(16.0, 6000.0).log2() * 2.0).ceil() / 2.0).exp2() as u32 } else {
             let (side, most) = (m.w.max(m.h) as f32, self.g.device.limits().max_texture_dimension_2d.min(8192) as f32);
@@ -222,6 +232,7 @@ impl Eyes for Feed {
         Some(p)
     }
     fn cube(&mut self, path: &str) -> Option<Arc<wgpu::Texture>> {
+        if self.exact{self.cube_used.insert(path.to_owned());}
         let g = self.g.clone();
         self.cubes.entry(path.into()).or_insert_with(|| {
             let (n, d) = lut(&std::fs::read_to_string(path).ok()?)?;

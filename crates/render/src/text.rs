@@ -36,6 +36,9 @@ impl Texts {
         for (_, d) in FONTS { db.load_font_data(d.to_vec()); }
         Texts { fs: ct::FontSystem::new_with_locale_and_db("en-US".into(), db), swash: ct::SwashCache::new(), system: false, sheets: HashMap::new(), pipe: None, turn: 0 }
     }
+    /// Offline rendering has no hover/scrub reuse across inactive titles.
+    pub(crate) fn frame_mark(&self)->u64{self.turn}
+    pub(crate) fn trim_frame(&mut self,mark:u64){self.sheets.retain(|_,s|s.used>mark);}
     /// The fonts of the computer. They are looked up only when somebody wants them.
     pub fn system(&mut self) { if !self.system { self.system = true; self.fs.db_mut().load_system_fonts(); let (l, db) = std::mem::replace(&mut self.fs, ct::FontSystem::new_with_locale_and_db(String::new(), ct::fontdb::Database::new())).into_locale_and_db(); self.fs = ct::FontSystem::new_with_locale_and_db(l, db); self.sheets.clear(); } }
     pub fn families(&mut self) -> Vec<String> { self.system(); let mut v: Vec<String> = self.fs.db_mut().faces().filter_map(|f| f.families.first().map(|n| n.0.clone())).filter(|n| !n.starts_with('.') && !FONTS.iter().any(|f| f.0 == n)).collect(); v.sort(); v.dedup(); v }

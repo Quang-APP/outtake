@@ -101,6 +101,8 @@ Poll `render_status`, then call `read_preview` with `{"path":"preview.png"}`.
 - Do not ask an agent to overwrite source footage. All saves/exports use new names. Keep source footage and projects in configured folders, and review changes before using them.
 - The native broker is independent of media dependencies. Build from source with `cargo build --release -p outtake-mcp` for core-only editing; to enable media tools, build app libraries as documented, then `cargo build --release -p outtake -p outtake-mcp --features outtake-mcp/media`. Both binaries must be installed together. Core-only mode reports worker unavailable instead of initializing devices.
 
+- Native media workers are short-lived and may use substantial RAM while actively decoding, compositing, encoding, or transcribing. Memory depends on source resolution, simultaneous visible layers, codec, GPU/software rendering backend and the chosen installed Whisper model, not just the export resolution. The broker retains no media decoder or GPU process between jobs. Offline video/export keeps only current/transition source lanes plus a short (200ms) next-cut prefetch and two-frame exact read-ahead, releases inactive decoder/effect/image/text/mask/LUT caches, and uses fewer staging buffers on software GPUs. The real-time editor's look-ahead remains unchanged. Output resolution, frame rate, codec/quality settings and audio precision are not reduced. For Linux regression measurements, run `python crates/mcp/tests/memory_bench.py /absolute/path/to/outtake-mcp /dedicated/test-directory report.json` (system FFmpeg creates the synthetic test pattern if needed).
+
 ## Verify
 
 ```sh

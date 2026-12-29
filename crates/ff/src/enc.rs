@@ -154,7 +154,7 @@ impl VideoOut {
     pub fn best(codec: Codec, s: Shape) -> Result<(VideoOut, Vec<(Maker, String)>)> {
         let mut no = vec![];
         for &m in makers(codec) {
-            match Self::open(m, codec, s, None).and_then(|mut v| { v.try_one()?; Self::open(m, codec, s, None) }) { Ok(v) => return Ok((v, no)), Err(e) => no.push((m, e.0)) }
+            match Self::open(m, codec, s, None).and_then(|mut v| { v.try_one()?; drop(v); Self::open(m, codec, s, None) }) { Ok(v) => return Ok((v, no)), Err(e) => no.push((m, e.0)) }
         }
         err(no.last().map_or("nothing here can write this kind of video".into(), |n| n.1.clone()))
     }

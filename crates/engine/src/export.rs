@@ -78,7 +78,8 @@ impl<'a> Painter<'a> {
         let mut feed = Feed::new(g.clone(), || {});
         feed.exact = true;
         for m in &p.media { if let Some(t) = import::take(m) { feed.takes.insert(m.id, Arc::new(t)); } }
-        Painter { comp: Comp::new(g.clone()), feed, p, o }
+        let mut comp=Comp::new(g.clone());comp.offline=true;
+        Painter { comp, feed, p, o }
     }
     fn paint(&mut self, t: T) -> Arc<outtake_render::Sheet> { self.feed.ready(self.p, t, self.o.fps.time(1) as f64 / self.p.fps.one() as f64, false); self.comp.paint(self.p, t, self.o.w, self.o.h, &mut self.feed) }
     fn rgba(&mut self, g: &Gpu, t: T, out: &wgpu::Texture) -> Vec<u8> { let s = self.paint(t); self.comp.show(&s, &out.create_view(&Default::default()), self.o.w, self.o.h, false); g.read(out) }
@@ -102,12 +103,15 @@ fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progre
     let sound_on = au.as_ref().map(|s| f.sound(s, "")).transpose().map_err(say)?;
     f.note("encoder", "Outtake");
     f.begin().map_err(say)?;
-    let (tx, rx) = mpsc::sync_channel::<Raw>(4);
+    // On a software adapter GPU staging buffers also occupy system RAM.
+    // Two in flight suffice; dedicated hardware keeps the normal queue depth.
+    let depth=if g.soft{2}else{4};
+    let (tx, rx) = mpsc::sync_channel::<Raw>(depth);
     let project = Arc::new(p.clone());
     let fps = o.fps;
     std::thread::scope(|sc| {
         let pack = sc.spawn(move || -> Result<(), String> {
-            let mut m = Mixer::new(project);
+            let mut m = Mixer::new_offline(project);
             let first = samples(a);
             let end = samples(z);
             // What the limiter holds back at first is thrown away, so that sound and picture stay together.
@@ -142,7 +146,7 @@ fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progre
         let (yv, uvv) = (y.create_view(&Default::default()), uv.create_view(&Default::default()));
         let row = w.next_multiple_of(256);
         let size = (row * h * 3 / 2) as u64;
-        let mut free: Vec<wgpu::Buffer> = (0..4).map(|_| g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: B::COPY_DST | B::MAP_READ, mapped_at_creation: false })).collect();
+        let mut free: Vec<wgpu::Buffer> = (0..depth).map(|_| g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: B::COPY_DST | B::MAP_READ, mapped_at_creation: false })).collect();
         let mut way: VecDeque<Slot> = VecDeque::new();
         let mut done = || -> Result<(), String> {
             let give = |way: &mut VecDeque<Slot>, free: &mut Vec<wgpu::Buffer>, wait: bool| -> Result<(), String> {
@@ -216,7 +220,7 @@ fn sound(p: &Project, a: T, z: T, to: &Path, pr: &Progress) -> Result<(), String
     let mut f = Film::create(to, Box_::Wav).map_err(say)?;
     let s = f.sound(&au, "").map_err(say)?;
     f.begin().map_err(say)?;
-    let mut m = Mixer::new(Arc::new(p.clone()));
+    let mut m = Mixer::new_offline(Arc::new(p.clone()));
     let skip = outtake_sound::effects::Lid::DELAY as i64;
     let (first, end) = (samples(a), samples(z));
     pr.all.store((end - first) as u64, Relaxed);
