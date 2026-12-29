@@ -147,13 +147,19 @@ pub fn slide(ui: &mut Ui, v: &mut f32, o: Slide<'_>, width: f32) -> Response {
 pub fn percent(v: f32) -> String { format!("{:.0}%", v * 100.0) }
 
 pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
-    let (r, mut resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let width = ui.available_width().max(38.0);
+    let text_width = (width - 38.0).max(1.0);
+    let color = if ui.is_enabled() { TEXT } else { DIM };
+    // Translate/wrap before measuring the row; never draw a long label beneath the switch.
+    let label = ui.painter().layout(name.into(), font(13.0), color, text_width);
+    let (r, mut resp) = ui.allocate_exact_size(vec2(width, (label.size().y + 8.0).max(26.0)), Sense::click());
     if resp.clicked() { *on = !*on; resp.mark_changed(); }
     let k = ease(ui.ctx(), resp.id, *on, 0.18);
     let s = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(30.0, 18.0));
     ui.painter().rect_filled(s, 9.0, mix(HOVER, ON, k));
     ui.painter().circle_filled(pos2(s.left() + 9.0 + k * 12.0, s.center().y), 6.5, mix(DIM, ON_TEXT, k));
-    ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, name, font(13.0), if ui.is_enabled() { TEXT } else { DIM });
+    let clip = Rect::from_min_max(r.min, pos2(r.left() + text_width, r.bottom())).intersect(ui.clip_rect());
+    ui.painter().with_clip_rect(clip).galley(pos2(r.left(), r.center().y - label.size().y * 0.5), label, color);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, name));
     resp
 }

@@ -2463,3 +2463,7 @@ sounds
 
 zooms added
 chỗ phóng đã thêm
+
+More preview controls
+Thêm điều khiển xem trước
+

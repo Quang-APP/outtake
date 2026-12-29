@@ -38,30 +38,34 @@ pub fn styles() -> &'static [(&'static str, fn() -> Text)] {
 }
 
 fn go(ed: &mut Editor, t: Tab) { ed.tab = if ed.tab == Some(t) { None } else { Some(t) } }
-pub fn show(ui: &mut Ui, ed: &mut Editor, open: f32) {
+pub fn show(ui: &mut Ui, ed: &mut Editor, open: f32, lib_width: f32) {
     let r = ui.max_rect();
     ui.painter().rect_filled(r, 0.0, PANEL);
     let rail = Rect::from_min_size(r.min, vec2(RAIL, r.height()));
     let mut u = ui.new_child(egui::UiBuilder::new().id_salt("rail").max_rect(rail.shrink2(vec2(6.0, 8.0))).layout(egui::Layout::top_down(egui::Align::Center)));
+    u.set_clip_rect(rail.intersect(r));
+    let high = ((rail.height() - 16.0 - 14.0) / 7.0).clamp(27.0, 50.0);
+    egui::ScrollArea::vertical().id_salt("rail-scroll").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(&mut u, |u| {
     u.spacing_mut().item_spacing.y = 2.0;
     for (t, i, n) in [(Tab::Media, FILM, "Media"), (Tab::Text, TYPE, "Text"), (Tab::Shapes, SHAPES, "Shapes"), (Tab::Effects, SPARKLES, "Effects"), (Tab::Cuts, BLEND, "Transitions"), (Tab::Sounds, MUSIC, "Sounds"), (Tab::Tools, WAND, "Tools")] {
         let on = ed.tab == Some(t);
-        let (b, resp) = u.allocate_exact_size(vec2(RAIL - 12.0, 50.0), Sense::click());
+        let (b, resp) = u.allocate_exact_size(vec2(RAIL - 12.0, high), Sense::click());
         let h = motion::ease(u.ctx(), resp.id.with("h"), resp.hovered(), 0.12);
         let k = motion::ease(u.ctx(), resp.id.with("on"), on, 0.16);
         u.painter().rect_filled(b, 10.0, RAISED.gamma_multiply(h.max(k)));
         let c = DIM.lerp_to_gamma(TEXT, h.max(k));
-        i.live(u.painter(), &resp, pos2(b.center().x, b.top() + 18.0), 20.0, on, c);
-        u.painter().text(pos2(b.center().x, b.bottom() - 11.0), Align2::CENTER_CENTER, tr(n), if on { bold(10.0) } else { font(10.0) }, c);
+        i.live(u.painter(), &resp, pos2(b.center().x, b.top() + high * if high < 34.0 { 0.31 } else { 0.36 }), if high < 34.0 { 14.0 } else if high < 43.0 { 16.0 } else { 20.0 }, on, c);
+        u.painter().text(pos2(b.center().x, b.bottom() - if high < 34.0 { 6.5 } else if high < 43.0 { 8.0 } else { 11.0 }), Align2::CENTER_CENTER, tr(n), if on { bold(if high < 34.0 { 9.0 } else { 10.0 }) } else { font(if high < 34.0 { 9.0 } else { 10.0 }) }, c);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tr(n)));
         if resp.clicked() { go(ed, t); }
     }
+    });
     ui.painter().vline(rail.right(), r.y_range(), Stroke::new(1.0, LINE));
     let last = Eid::unique("lib-tab");
     if let Some(t) = ed.tab { ui.data_mut(|d| d.insert_temp(last, t as u8)); }
     if open <= 0.01 { return; }
     let t = ed.tab.unwrap_or(match ui.data(|d| d.get_temp::<u8>(last)).unwrap_or(0) { 1 => Tab::Text, 2 => Tab::Shapes, 3 => Tab::Effects, 4 => Tab::Cuts, 5 => Tab::Sounds, 6 => Tab::Tools, _ => Tab::Media });
-    let body = Rect::from_min_size(pos2(rail.right() + 1.0, r.top()), vec2(ed.set.library - 1.0, r.height()));
+    let body = Rect::from_min_size(pos2(rail.right() + 1.0, r.top()), vec2(lib_width - 1.0, r.height()));
     let mut u = ui.new_child(egui::UiBuilder::new().id_salt(("shelf", t as u8)).max_rect(body));
     u.set_clip_rect(body.intersect(r));
     let k = motion::enter(ui.ctx(), Eid::unique(("shelf-in", t as u8)), 0.0, 0.2);
@@ -132,7 +136,7 @@ fn media(ui: &mut Ui, ed: &mut Editor) {
     ui.horizontal(|ui| { ui.set_height(30.0); ui.label(egui::RichText::new(tr("Media")).font(bold(15.0))); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(8.0); if button(ui, Some(PLUS), tr("Add files"), false).on_hover_text("Ctrl+I").clicked() { ed.pick(Pick::Media(Goal::Keep)); } }); });
     if p.media.is_empty() {
         ui.add_space(8.0);
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 190.0), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, (ui.available_height() - 46.0).clamp(112.0, 190.0)), Sense::click());
         let h = motion::ease(ui.ctx(), resp.id, resp.hovered(), 0.14);
         ui.painter().rect_filled(r, 12.0, RAISED.gamma_multiply(0.35 + 0.4 * h));
         for s in egui::Shape::dashed_line(&[r.left_top() + vec2(12.0, 0.0), r.right_top() - vec2(12.0, 0.0)], Stroke::new(1.0, FAINT), 6.0, 5.0).into_iter().chain(egui::Shape::dashed_line(&[r.left_bottom() + vec2(12.0, 0.0), r.right_bottom() - vec2(12.0, 0.0)], Stroke::new(1.0, FAINT), 6.0, 5.0)).chain(egui::Shape::dashed_line(&[r.left_top() + vec2(0.0, 12.0), r.left_bottom() - vec2(0.0, 12.0)], Stroke::new(1.0, FAINT), 6.0, 5.0)).chain(egui::Shape::dashed_line(&[r.right_top() + vec2(0.0, 12.0), r.right_bottom() - vec2(0.0, 12.0)], Stroke::new(1.0, FAINT), 6.0, 5.0)) { ui.painter().add(s); }

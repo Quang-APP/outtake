@@ -332,38 +332,123 @@ fn play(ui: &mut Ui, ed: &mut Editor, size: f32) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if on { tr("Pause") } else { tr("Play") }));
     if resp.on_hover_text(tr("Space")).clicked() { ed.play(1.0); }
 }
+// Reserve real, non-overlapping rectangles for the three transport groups.
+#[derive(Debug)]
+struct TransportLayout { time: Option<Rect>, middle: Rect, right: Rect, compact: bool, tiny: bool }
+fn transport_layout(area: Rect, time_width: f32, chip_width: f32) -> TransportLayout {
+    let compact = area.width() < 520.0;
+    let inset = if compact { 8.0 } else { 10.0 };
+    let gap = 8.0;
+    let right_width = 3.0 * if compact { 26.0 } else { 30.0 } + chip_width + 6.0;
+    // Compact controls occupy 136 logical pixels. An unusually tiny preview has
+    // one menu with the secondary actions, but play/pause remains prominent.
+    let tiny = area.width() < 136.0 + right_width + 2.0 * inset + gap;
+    let middle_width = if tiny { 38.0 } else if compact { 136.0 } else { 196.0 };
+    let right_width = if tiny { 30.0 } else { right_width };
+    let left = area.left() + inset;
+    let right = area.right() - inset;
+    let right_rect = Rect::from_min_max(pos2((right - right_width).max(left), area.top()), pos2(right.max(left), area.bottom()));
+    let show_time = !compact && !tiny && left + time_width + gap + middle_width + gap <= right_rect.left();
+    let time = show_time.then(|| Rect::from_min_size(pos2(left, area.top()), vec2(time_width, area.height())));
+    let middle_left = left + if show_time { time_width + gap } else { 0.0 };
+    let middle_right = (right_rect.left() - gap).max(middle_left);
+    let w = middle_width.min(middle_right - middle_left);
+    let preferred = if compact { (middle_left + middle_right) * 0.5 } else { area.center().x };
+    let center = preferred.clamp(middle_left + w * 0.5, middle_right - w * 0.5);
+    let middle = Rect::from_center_size(pos2(center, area.center().y), vec2(w, area.height()));
+    TransportLayout { time, middle, right: right_rect, compact, tiny }
+}
 fn transport(ui: &mut Ui, ed: &mut Editor, area: Rect) {
     let p = ed.p().clone();
-    let mut u = ui.new_child(egui::UiBuilder::new().id_salt("time").max_rect(area.shrink2(vec2(16.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    let narrow = area.width() < 520.0;
-    if !narrow { u.label(egui::RichText::new(clock(ed.t, p.fps)).font(bold(13.0))); u.label(egui::RichText::new(format!("/  {}", clock(p.end(), p.fps))).font(font(13.0)).color(FAINT)); }
-    let mut m = ui.new_child(egui::UiBuilder::new().id_salt("mid").max_rect(Rect::from_center_size(area.center(), vec2(196.0, area.height()))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    m.spacing_mut().item_spacing.x = 4.0;
-    if tool(&mut m, SKIP_BACK, false, 32.0, &format!("{}\n↑", tr("To the cut before"))).clicked() { ed.hop(false); }
-    if tool(&mut m, STEP_BACK, false, 32.0, &format!("{}\n←", tr("One picture back"))).clicked() { ed.step(-1); }
-    m.add_space(4.0);
-    play(&mut m, ed, 38.0);
-    m.add_space(4.0);
-    if tool(&mut m, STEP_FORWARD, false, 32.0, &format!("{}\n→", tr("One picture on"))).clicked() { ed.step(1); }
-    if tool(&mut m, SKIP_FORWARD, false, 32.0, &format!("{}\n↓", tr("To the next cut"))).clicked() { ed.hop(true); }
-    let mut r = ui.new_child(egui::UiBuilder::new().id_salt("right").max_rect(area.shrink2(vec2(10.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-    r.spacing_mut().item_spacing.x = 2.0;
-    if tool(&mut r, FULL, false, 30.0, &format!("{}\nF", tr("Fill the window"))).clicked() { ed.look.full = true; }
+    let now = clock(ed.t, p.fps);
+    let end = format!("/  {}", clock(p.end(), p.fps));
     let label = if ed.look.zoom == 0.0 { tr("Fit").to_string() } else { format!("{:.0}%", ed.look.zoom * 100.0) };
+    let time_width = ui.painter().layout_no_wrap(now.clone(), bold(13.0), TEXT).size().x
+        + ui.painter().layout_no_wrap(end.clone(), font(13.0), FAINT).size().x + 12.0;
+    let chip_width = ui.painter().layout_no_wrap(label.clone(), bold(12.0), TEXT).size().x + 30.0;
+    let l = transport_layout(area, time_width, chip_width);
+    if let Some(r) = l.time {
+        let mut u = ui.new_child(egui::UiBuilder::new().id_salt("time").max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        u.set_clip_rect(r.intersect(area));
+        u.label(egui::RichText::new(now).font(bold(13.0)));
+        u.label(egui::RichText::new(end).font(font(13.0)).color(FAINT));
+    }
+    let mut m = ui.new_child(egui::UiBuilder::new().id_salt("mid").max_rect(l.middle).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    m.set_clip_rect(l.middle.intersect(area));
+    m.spacing_mut().item_spacing.x = if l.compact { 2.0 } else { 4.0 };
+    let size = if l.compact { 24.0 } else { 32.0 };
+    if !l.tiny {
+        if tool(&mut m, SKIP_BACK, false, size, &format!("{}\n↑", tr("To the cut before"))).clicked() { ed.hop(false); }
+        if tool(&mut m, STEP_BACK, false, size, &format!("{}\n←", tr("One picture back"))).clicked() { ed.step(-1); }
+        if !l.compact { m.add_space(4.0); }
+    }
+    play(&mut m, ed, if l.tiny { l.middle.width().min(38.0).max(16.0) } else if l.compact { 32.0 } else { 38.0 });
+    if !l.tiny {
+        if !l.compact { m.add_space(4.0); }
+        if tool(&mut m, STEP_FORWARD, false, size, &format!("{}\n→", tr("One picture on"))).clicked() { ed.step(1); }
+        if tool(&mut m, SKIP_FORWARD, false, size, &format!("{}\n↓", tr("To the next cut"))).clicked() { ed.hop(true); }
+    }
+    let mut r = ui.new_child(egui::UiBuilder::new().id_salt("right").max_rect(l.right).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    r.set_clip_rect(l.right.intersect(area));
+    r.spacing_mut().item_spacing.x = 2.0;
+    if l.tiny {
+        let more = tool(&mut r, DOTS, false, 30.0, tr("More preview controls"));
+        popup(&more, 260.0, |ui| {
+            egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+            for (i, icon, text, key) in [(0, SKIP_BACK, "To the cut before", "↑"), (1, STEP_BACK, "One picture back", "←"), (2, STEP_FORWARD, "One picture on", "→"), (3, SKIP_FORWARD, "To the next cut", "↓")] {
+                if item(ui, Some(icon), tr(text), key).clicked() { match i { 0 => ed.hop(false), 1 => ed.step(-1), 2 => ed.step(1), _ => ed.hop(true) }; ui.close(); }
+            }
+            rule(ui);
+            if item(ui, Some(FULL), tr("Fill the window"), "F").clicked() { ed.look.full = true; ui.close(); }
+            if item_on(ui, Some(REPEAT), tr("Start over at the end"), "", ed.loops).clicked() { ed.loops = !ed.loops; }
+            zoom_options(ui, ed);
+            loudness_options(ui, ed);
+            });
+        });
+        return;
+    }
+    let size = if l.compact { 26.0 } else { 30.0 };
+    if tool(&mut r, FULL, false, size, &format!("{}\nF", tr("Fill the window"))).clicked() { ed.look.full = true; }
     let b = chip(&mut r, &label);
-    popup(&b, 200.0, |ui| {
-        ui.spacing_mut().item_spacing.y = 1.0;
-        for z in [0.0f32, 0.5, 1.0, 2.0, 4.0] { if item_on(ui, None, &if z == 0.0 { tr("Fit").to_string() } else { format!("{:.0}%", z * 100.0) }, "", ed.look.zoom == z).clicked() { ed.look.zoom = if z == 1.0 { 1.0001 } else { z }; ed.look.pan = Vec2::ZERO; ui.close(); } }
-        rule(ui);
-        note(ui, tr("Sharpness of the preview"));
-        let mut c = ed.set.coarse;
-        if pick(ui, &mut c, &[(0, tr("Full")), (1, "1/2"), (2, "1/4")], 200.0) { ed.set.coarse = c; }
-    });
-    if tool(&mut r, REPEAT, ed.loops, 30.0, tr("Start over at the end")).clicked() { ed.loops = !ed.loops; }
+    popup(&b, 200.0, |ui| zoom_options(ui, ed));
+    if tool(&mut r, REPEAT, ed.loops, size, tr("Start over at the end")).clicked() { ed.loops = !ed.loops; }
     let v = if ed.set.mute || ed.set.volume == 0.0 { MUTE } else if ed.set.volume < 0.5 { VOLUME_LOW } else { VOLUME };
-    let b = tool(&mut r, v, false, 30.0, tr("Loudness here, not in the film"));
-    popup(&b, 200.0, |ui| { let mut v = ed.set.volume; if slide(ui, &mut v, Slide { name: tr("Loudness"), min: 0.0, max: 1.0, curve: false, show: &percent }, 200.0).changed() { ed.set.volume = v; ed.set.mute = false; ed.player.loud(v, false); } if toggle(ui, &mut ed.set.mute, tr("Silent")).changed() { ed.player.loud(ed.set.volume, ed.set.mute); } toggle(ui, &mut ed.set.taste, tr("Sound while the playhead is pulled")); });
-    if ed.look.slow > 0 && ed.player.playing() { let g = r.painter().layout_no_wrap(tr("lighter preview").into(), font(11.0), FAINT); let (q, _) = r.allocate_exact_size(g.size() + vec2(8.0, 0.0), Sense::hover()); r.painter().galley(q.min, g, FAINT); }
+    let b = tool(&mut r, v, false, size, tr("Loudness here, not in the film"));
+    popup(&b, 200.0, |ui| loudness_options(ui, ed));
+    if !l.compact && ed.look.slow > 0 && ed.player.playing() {
+        let g = ui.painter().layout_no_wrap(tr("lighter preview").into(), font(11.0), FAINT);
+        let free = l.right.left() - l.middle.right();
+        if free >= g.size().x + 12.0 { ui.painter().galley(pos2(l.right.left() - g.size().x - 5.0, area.center().y - g.size().y * 0.5), g, FAINT); }
+    }
+}
+fn zoom_options(ui: &mut Ui, ed: &mut Editor) {
+    ui.spacing_mut().item_spacing.y = 1.0;
+    for z in [0.0f32, 0.5, 1.0, 2.0, 4.0] { if item_on(ui, None, &if z == 0.0 { tr("Fit").to_string() } else { format!("{:.0}%", z * 100.0) }, "", ed.look.zoom == z).clicked() { ed.look.zoom = if z == 1.0 { 1.0001 } else { z }; ed.look.pan = Vec2::ZERO; ui.close(); } }
+    rule(ui);
+    note(ui, tr("Sharpness of the preview"));
+    let mut c = ed.set.coarse;
+    if pick(ui, &mut c, &[(0, tr("Full")), (1, "1/2"), (2, "1/4")], 200.0) { ed.set.coarse = c; }
+}
+fn loudness_options(ui: &mut Ui, ed: &mut Editor) {
+    let mut v = ed.set.volume;
+    if slide(ui, &mut v, Slide { name: tr("Loudness"), min: 0.0, max: 1.0, curve: false, show: &percent }, 200.0).changed() { ed.set.volume = v; ed.set.mute = false; ed.player.loud(v, false); }
+    if toggle(ui, &mut ed.set.mute, tr("Silent")).changed() { ed.player.loud(ed.set.volume, ed.set.mute); }
+    toggle(ui, &mut ed.set.taste, tr("Sound while the playhead is pulled"));
+}
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    #[test] fn controls_never_intersect_at_narrow_or_wide_sizes() {
+        for w in [120., 220., 280., 320., 344., 500., 520., 600., 784., 1100., 1800.] {
+            for chip in [45., 65., 90.] {
+                let area=Rect::from_min_size(Pos2::ZERO,vec2(w,48.0));
+                let l=transport_layout(area,155.,chip);
+                assert!(l.middle.right() <= l.right.left() && l.middle.left() >= area.left() && l.right.right() <= area.right(), "{w}: {l:?}");
+                if let Some(t)=l.time { assert!(t.right() <= l.middle.left(), "{w}: {l:?}"); }
+                if l.compact && !l.tiny { assert!(l.middle.width() >= 136.0); }
+            }
+        }
+    }
 }
 pub fn chip(ui: &mut Ui, s: &str) -> egui::Response {
     let g = ui.painter().layout_no_wrap(s.into(), bold(12.0), TEXT);

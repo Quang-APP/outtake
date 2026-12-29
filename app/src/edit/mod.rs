@@ -597,16 +597,19 @@ impl Editor {
         let high = self.set.timeline.clamp(150.0, (rest.height() - 220.0).max(150.0));
         let line = Rect::from_min_max(pos2(rest.left(), rest.bottom() - high), rest.max);
         let work = Rect::from_min_max(rest.min, pos2(rest.right(), line.top()));
-        let left = (library::RAIL + if self.tab.is_some() { self.set.library } else { 0.0 }) * k;
+        // Keep a usable preview when a wide library preference is carried into a smaller window.
+        let lib_limit = (full.width() - SIDE - library::RAIL - 320.0).clamp(232.0, 520.0);
+        let lib_width = self.set.library.min(lib_limit);
+        let left = (library::RAIL + if self.tab.is_some() { lib_width } else { 0.0 }) * k;
         let lib_open = motion::ease(&ctx, Eid::unique("lib"), self.tab.is_some(), 0.2);
-        let left = if self.tab.is_some() { library::RAIL * k + (left - library::RAIL * k) * lib_open } else { library::RAIL * k + self.set.library * lib_open * k };
+        let left = if self.tab.is_some() { library::RAIL * k + (left - library::RAIL * k) * lib_open } else { library::RAIL * k + lib_width * lib_open * k };
         let right = SIDE * k;
         let mid = Rect::from_min_max(pos2(work.left() + left, work.top()), pos2(work.right() - right, work.bottom()));
         let mut u = ui.new_child(egui::UiBuilder::new().id_salt("preview").max_rect(mid));
         preview::show(&mut u, self, mid, false);
         if k > 0.0 {
             let mut u = ui.new_child(egui::UiBuilder::new().id_salt("library").max_rect(Rect::from_min_max(work.min, pos2(mid.left(), work.bottom()))));
-            library::show(&mut u, self, lib_open);
+            library::show(&mut u, self, lib_open, lib_width);
             let r = Rect::from_min_max(pos2(mid.right(), work.top()), pos2(mid.right() + SIDE, work.bottom()));
             let mut u = ui.new_child(egui::UiBuilder::new().id_salt("inspect").max_rect(r));
             u.set_clip_rect(r.intersect(full));
@@ -617,7 +620,7 @@ impl Editor {
         // The border between them can be pulled.
         let g = ui.interact(Rect::from_min_max(pos2(line.left(), line.top() - 3.0), pos2(line.right(), line.top() + 4.0)), Eid::unique("grip"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
         if g.dragged() { self.set.timeline = (high - g.drag_delta().y).clamp(150.0, (rest.height() - 220.0).max(150.0)); }
-        if self.tab.is_some() && k > 0.9 { let g = ui.interact(Rect::from_min_max(pos2(mid.left() - 3.0, work.top()), pos2(mid.left() + 3.0, work.bottom())), Eid::unique("grip2"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal); if g.dragged() { self.set.library = (self.set.library + g.drag_delta().x).clamp(232.0, 520.0); } }
+        if self.tab.is_some() && k > 0.9 { let g = ui.interact(Rect::from_min_max(pos2(mid.left() - 3.0, work.top()), pos2(mid.left() + 3.0, work.bottom())), Eid::unique("grip2"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal); if g.dragged() { self.set.library = (lib_width + g.drag_delta().x).clamp(232.0, lib_limit); } }
     }
     fn drop_hint(&mut self, ctx: &egui::Context, full: Rect, at: Pos2) {
         self.line.drop = if self.open.is_some() { self.line.place(at) } else { None };

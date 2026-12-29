@@ -82,6 +82,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Never mark an obsolete commit as the latest release.
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$current" != "$GITHUB_SHA" ]; then echo "Superseded by $current; skipping release"; exit 0; fi
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           tag="v${version}-build.${GITHUB_SHA:0:12}"
           (cd dist; sha256sum outtake-*.tar.xz > SHA256SUMS)
