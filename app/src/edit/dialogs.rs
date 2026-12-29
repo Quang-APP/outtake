@@ -41,7 +41,7 @@ pub fn show(ctx: &egui::Context, ed: &mut Editor, full: Rect) {
     let kind = std::mem::discriminant(&d);
     let k = motion::enter(ctx, Eid::unique(("dialog", kind)), 0.0, 0.2);
     let shade = egui::Area::new(Eid::unique("shade")).order(Order::Foreground).fixed_pos(full.min).show(ctx, |ui| { let (r, resp) = ui.allocate_exact_size(full.size(), Sense::click_and_drag()); ui.painter().rect_filled(r, 12.0, Color32::from_black_alpha((150.0 * k) as u8)); resp }).inner;
-    let w = match &d { Dialog::Export(_) => 760.0, Dialog::Keys => 680.0, Dialog::Settings => 440.0, Dialog::Ai(_) => 620.0_f32.min((full.width() - 76.0).max(320.0)), _ => 400.0 };
+    let w = match &d { Dialog::Export(_) => 760.0, Dialog::Keys => 680.0, Dialog::Settings | Dialog::Ai(_) => 440.0_f32.min((full.width() - 66.0).max(300.0)), _ => 400.0 };
     let mut then = Stay;
     let r = egui::Area::new(Eid::unique(("dialog-body", kind))).order(Order::Foreground).pivot(Align2::CENTER_CENTER).fixed_pos(full.center() + vec2(0.0, 14.0 * (1.0 - k))).show(ctx, |ui| {
         ui.set_opacity(k);
@@ -49,21 +49,25 @@ pub fn show(ctx: &egui::Context, ed: &mut Editor, full: Rect) {
             ui.set_width(w);
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             if let Dialog::Ai(s) = &mut d {
-                let inner = w - 14.0; // leave room for the scrollbar and keep the footer visible
-                egui::ScrollArea::vertical().max_height((full.height() - 160.0).max(140.0)).show(ui, |ui| {
+                head(ui, tr("AI / MCP"));
+                let inner = w - 10.0; // room for the same floating scrollbar as Settings
+                egui::ScrollArea::vertical().max_height((full.height() - 188.0).max(100.0)).show(ui, |ui| {
                     ui.set_width(inner);
                     ai_setup::show(ui, ed, s, inner);
                 });
-                rule(ui);
+                ui.add_space(8.0);
                 ui.allocate_ui_with_layout(vec2(w, 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add_enabled_ui(!s.applying(), |ui| button(ui, None, tr("Done"), true)).inner.clicked() { then = Close; }
+                    if ui.add_enabled_ui(!s.applying(), |ui| button(ui, Some(LEFT), tr("Settings"), false)).inner.clicked() { ed.dialog = Some(Dialog::Settings); }
                 });
             } else {
                 egui::ScrollArea::vertical().min_scrolled_height(full.height() - 100.0).max_height(full.height() - 100.0).show(ui, |ui| { ui.set_width(w); then = body(ui, ed, &mut d, w); });
             }
         });
     }).response;
-    ctx.move_to_top(r.layer_id);
+    // A native popup is another foreground area; raising the dialog over it hides
+    // the chooser. Let the popup remain above its parent until it closes.
+    if !egui::Popup::is_any_open(ctx) { ctx.move_to_top(r.layer_id); }
     if (shade.clicked() || ctx.input(|i| i.key_pressed(Key::Escape))) && !matches!(&d, Dialog::Ai(s) if s.applying()) && matches!(then, Stay) && !egui::Popup::is_any_open(ctx) { then = Close; }
     match then { Stay => if ed.dialog.is_none() { ed.dialog = Some(d) }, Close => {} Do(f) => f(ed) }
 }
@@ -210,14 +214,26 @@ fn export(ui: &mut Ui, ed: &mut Editor, e: &mut Export, w: f32) -> Then {
 }
 fn part(ed: &Editor, p: &Project) -> Option<(T, T)> { let v: Vec<&Arc<Clip>> = p.clips().filter(|c| ed.sel.contains(&c.id)).collect(); Some((v.iter().map(|c| c.at).min()?, v.iter().map(|c| c.end()).max()?)) }
 
+/// The same 30-point field used for the sound device and linked settings pages.
+pub(super) fn settings_field(ui: &mut Ui, icon: Icon, label: &str, end: Icon, w: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+    let h = motion::ease(ui.ctx(), resp.id, resp.hovered() && ui.is_enabled(), 0.12);
+    ui.painter().rect_filled(r, 8.0, RAISED.lerp_to_gamma(HOVER, h));
+    icon.live(ui.painter(), &resp, pos2(r.left() + 17.0, r.center().y), 15.0, false, DIM);
+    let s = library::shorten(ui, label, w - 70.0, 13.0);
+    ui.painter().with_clip_rect(r.shrink2(vec2(30.0, 0.0)).intersect(ui.clip_rect()))
+        .text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, s, font(13.0), TEXT);
+    end.live(ui.painter(), &resp, pos2(r.right() - 15.0, r.center().y), 12.0, false, DIM);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    resp
+}
 fn settings(ui: &mut Ui, ed: &mut Editor, w: f32) {
     head(ui, tr("Settings"));
     title(ui, tr("Language"));
     if pick(ui, &mut ed.set.lang, &[(Lang::En, "English"), (Lang::Vi, "Tiếng Việt")], w) { i18n::set(ed.set.lang); }
     ui.add_space(6.0);
     title(ui, tr("AI / MCP"));
-    note(ui, tr("Connect a local AI client to your project folder. Outtake starts its MCP server only when needed."));
-    if button(ui, Some(WAND), tr("Connect to AI"), false).clicked() { ed.connect_ai(); }
+    if settings_field(ui, LINK, tr("Connect to AI"), RIGHT, w).clicked() { ed.connect_ai(); }
     ui.add_space(6.0);
     title(ui, tr("Look"));
     toggle(ui, &mut ed.set.large, tr("Everything larger"));
@@ -227,13 +243,7 @@ fn settings(ui: &mut Ui, ed: &mut Editor, w: f32) {
     let id = Eid::unique("speakers");
     let list = ui.data(|d| d.get_temp::<Arc<Vec<outtake_sound::device::Device>>>(id)).unwrap_or_else(|| { let l = Arc::new(outtake_sound::device::list(false)); ui.data_mut(|d| d.insert_temp(id, l.clone())); l });
     let now = list.iter().find(|d| d.id == ed.set.speaker).map_or(tr("As the computer has it").to_string(), |d| d.name.clone());
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
-    let h = motion::ease(ui.ctx(), resp.id, resp.hovered(), 0.12);
-    ui.painter().rect_filled(r, 8.0, RAISED.lerp_to_gamma(HOVER, h));
-    VOLUME.live(ui.painter(), &resp, pos2(r.left() + 17.0, r.center().y), 15.0, false, DIM);
-    let s = library::shorten(ui, &now, w - 70.0, 13.0);
-    ui.painter().text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, s, font(13.0), TEXT);
-    DOWN.live(ui.painter(), &resp, pos2(r.right() - 15.0, r.center().y), 12.0, false, DIM);
+    let resp = settings_field(ui, VOLUME, &now, DOWN, w);
     popup(&resp, w - 20.0, |ui| { ui.spacing_mut().item_spacing.y = 1.0; let mut set = None; if item_on(ui, None, tr("As the computer has it"), "", ed.set.speaker.is_empty()).clicked() { set = Some(String::new()); } for d in list.iter() { if item_on(ui, None, &d.name, "", d.id == ed.set.speaker).clicked() { set = Some(d.id.clone()); } } if let Some(s) = set { ed.set.speaker = s.clone(); ed.player.output(&s); ui.close(); } });
     toggle(ui, &mut ed.set.taste, tr("Sound while the playhead is pulled"));
     ui.add_space(6.0);

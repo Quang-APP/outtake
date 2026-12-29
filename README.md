@@ -13,6 +13,10 @@ Records your game and cuts the video. For Linux and Windows, in Rust. (Outtake i
 
 Outtake includes a lightweight local stdio MCP broker and a lazy native media worker. See [MCP setup, editing workflow and safety](MCP.md). No background service or GUI startup required.
 
+## Design
+
+See [DESIGN.md](DESIGN.md) for Outtake’s native controls, layout, colors, typography, and visual verification rules.
+
 ## Build
 
 ```sh

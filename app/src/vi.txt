@@ -2673,3 +2673,63 @@ Không thể bắt đầu xem trước cấu hình.
 
 Reviewing configuration…
 Đang xem trước cấu hình…
+
+AI client
+Ứng dụng AI
+
+Local Codex CLI or desktop app, not the ChatGPT website.
+Dành cho Codex CLI hoặc ứng dụng máy tính, không phải web ChatGPT.
+
+Client not found. You can still set it up.
+Chưa tìm thấy ứng dụng. Vẫn có thể thiết lập.
+
+Project folder
+Thư mục dự án
+
+The AI may read and edit files inside this folder.
+AI có thể đọc và sửa tệp trong thư mục này.
+
+Connection
+Kết nối
+
+Install the full Outtake package to use MCP.
+Cài bản Outtake đầy đủ để dùng MCP.
+
+Server test passed
+Kiểm tra máy chủ thành công
+
+Server stopped
+Máy chủ đã dừng
+
+Configuration
+Cấu hình
+
+Configuration location not found. Copy it manually.
+Không tìm được tệp cấu hình. Hãy sao chép thủ công.
+
+Already configured for this folder
+Đã cấu hình cho thư mục này
+
+Close the client first. Other settings stay intact; an existing file is backed up.
+Đóng ứng dụng AI trước. Giữ nguyên cài đặt khác và sao lưu tệp hiện có.
+
+Allow writing this Outtake entry
+Cho phép ghi mục cấu hình Outtake này
+
+Restart your client and ask it to list Outtake tools.
+Khởi động lại ứng dụng AI và yêu cầu liệt kê công cụ Outtake.
+
+The client starts MCP when needed.
+Ứng dụng AI chỉ chạy MCP khi cần.
+
+Manual configuration
+Cấu hình thủ công
+
+Server executable
+Tệp thực thi máy chủ
+
+Merge this entry; do not replace other settings. Restart your AI client afterwards.
+Thêm mục này, không ghi đè cài đặt khác. Sau đó khởi động lại ứng dụng AI.
+
+Save projects before AI edits, then reopen the saved file to see changes.
+Lưu dự án trước khi AI sửa, rồi mở lại tệp đã lưu để xem thay đổi.
