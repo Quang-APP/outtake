@@ -71,6 +71,7 @@ pub fn vector(data: &[u8], long: f32) -> Option<Image> {
     let o = usvg::Options::default();
     let mut r = usvg::Resolvers::default();
     r.font = &*FONTS;
+    if std::env::var_os("OUTTAKE_MCP_LOCAL_ONLY").is_some() { r.image_href.resolve_string = Box::new(|_, _, _| None); }
     let t = usvg::Tree::from_data(data, &o, &r).ok()?;
     let s = t.size();
     let k = long / s.width().max(s.height());
@@ -79,4 +80,4 @@ pub fn vector(data: &[u8], long: f32) -> Option<Image> {
     resvg::render(&t, rs::Transform::from_scale(w as f32 / s.width(), h as f32 / s.height()), &mut m.as_mut());
     Some(Image { w, h, data: m.take(), shown: (s.width(), s.height()) })
 }
-pub fn vector_size(data: &[u8]) -> Option<(u32, u32)> { let t = resvg::usvg::Tree::from_data(data, &Default::default(), &Default::default()).ok()?; Some((t.size().width().ceil() as u32, t.size().height().ceil() as u32)) }
+pub fn vector_size(data: &[u8]) -> Option<(u32, u32)> { let mut r = resvg::usvg::Resolvers::default(); if std::env::var_os("OUTTAKE_MCP_LOCAL_ONLY").is_some() { r.image_href.resolve_string = Box::new(|_, _, _| None); } let t = resvg::usvg::Tree::from_data(data, &Default::default(), &r).ok()?; Some((t.size().width().ceil() as u32, t.size().height().ceil() as u32)) }

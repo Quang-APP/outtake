@@ -1,0 +1,34 @@
+[package]
+name = "outtake-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "On-demand stdio MCP server for Outtake projects"
+
+[features]
+default = []
+media = ["dep:outtake-engine", "dep:outtake-render", "dep:outtake-ff", "dep:outtake-sound"]
+
+[dependencies]
+outtake-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+outtake-engine = { workspace = true, optional = true }
+outtake-render = { workspace = true, optional = true }
+outtake-ff = { workspace = true, optional = true }
+outtake-sound = { workspace = true, optional = true }
+
+[[bin]]
+name = "outtake-mcp"
+path = "src/main.rs"
+
+[[bin]]
+name = "outtake-mcp-media"
+path = "src/media.rs"
+required-features = ["media"]
+
+[lints]
+workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

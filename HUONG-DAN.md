@@ -89,3 +89,7 @@ Giải nén `outtake-…-source.zip` vào chỗ bạn muốn giữ lâu dài, r�
 Khi có bản mới, bạn chỉ cần tải file `outtake-….bundle` về thư mục Tải xuống rồi chạy `./up.sh`. Nó tự tìm file, hỏi trước khi gộp, giữ lại chỗ bạn đã sửa, rồi đẩy lên.
 
 Muốn tự build: cài app trước, chạy `tools/ffmpeg.sh`, rồi `cargo run --release`.
+
+## Điều khiển bằng AI agent (MCP)
+
+Cài Outtake như thường lệ. MCP chạy theo phiên của AI agent qua stdio, không phải dịch vụ chạy nền; FFmpeg/GPU chỉ được khởi động khi cần đọc hoặc xuất media. Xem [MCP.md](MCP.md) để cấu hình, chỉnh timeline, xem preview thật và lưu dự án mới mà không ghi đè file gốc.

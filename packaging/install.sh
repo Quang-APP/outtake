@@ -16,7 +16,7 @@ if [ "${1:-}" = "--remove" ]; then
     # The shortcuts that the recorder entered in the desktop's settings go too.
     [ -x "$home/outtake" ] && "$home/outtake" shortcuts off >/dev/null 2>&1 || true
     rm -rf "$home"
-    rm -f "$bin/outtake" "$data/applications/outtake.desktop" "$data/mime/packages/outtake.xml" "$data/icons/hicolor/scalable/apps/outtake.svg"
+    rm -f "$bin/outtake" "$bin/outtake-mcp" "$data/applications/outtake.desktop" "$data/mime/packages/outtake.xml" "$data/icons/hicolor/scalable/apps/outtake.svg"
     refresh
     echo "Outtake is removed."
     exit 0
@@ -24,11 +24,13 @@ fi
 mkdir -p "$bin" "$home" "$data/applications" "$data/mime/packages" "$data/icons/hicolor/scalable/apps"
 # Beside the old one first, so that an update works while the app is open.
 rm -rf "$home/.new"; mkdir "$home/.new"
-cp -a "$here/outtake" "$here/lib" "$here/LICENSES.txt" "$home/.new/"
+cp -a "$here/outtake" "$here/outtake-mcp" "$here/outtake-mcp-media" "$here/MCP.md" "$here/lib" "$here/LICENSES.txt" "$home/.new/"
 rm -rf "$home/.old"; mkdir "$home/.old"
-for f in outtake lib LICENSES.txt; do [ -e "$home/$f" ] && mv "$home/$f" "$home/.old/"; mv "$home/.new/$f" "$home/$f"; done
+for f in outtake outtake-mcp outtake-mcp-media MCP.md lib LICENSES.txt; do [ -e "$home/$f" ] && mv "$home/$f" "$home/.old/"; mv "$home/.new/$f" "$home/$f"; done
 rm -rf "$home/.new" "$home/.old"
 ln -sfn "$home/outtake" "$bin/outtake"
+ln -sfn "$home/outtake-mcp" "$bin/outtake-mcp"
+echo "Optional MCP: $bin/outtake-mcp --root /path/to/projects (see $home/MCP.md)"
 install -m 644 "$here/outtake.svg" "$data/icons/hicolor/scalable/apps/outtake.svg"
 install -m 644 "$here/outtake.xml" "$data/mime/packages/outtake.xml"
 # The full path works even when ~/.local/bin isn't on PATH.

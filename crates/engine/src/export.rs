@@ -51,7 +51,13 @@ pub struct Progress { pub done: AtomicU64, pub all: AtomicU64, pub stop: AtomicB
     pub refused: Mutex<Vec<String>> }
 pub const STOPPED: &str = "stopped";
 
-pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), String> {
+pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), String> { run_inner(Some(g), p, o, pr) }
+/// Export sound without initializing graphics; useful to headless callers.
+pub fn run_audio(p: &Project, o: &Order, pr: &Progress) -> Result<(), String> {
+    if o.kind != Kind::Sound { return Err("Expected sound-only export".into()); }
+    run_inner(None, p, o, pr)
+}
+fn run_inner(g: Option<&Arc<Gpu>>, p: &Project, o: &Order, pr: &Progress) -> Result<(), String> {
     let (a, z) = o.range.unwrap_or((0, p.end()));
     let z = z.min(p.end().max(a));
     if z <= a && o.kind != Kind::Picture { return Err("There is nothing on the timeline yet".into()); }
@@ -61,7 +67,7 @@ pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), St
     let me = o.path.canonicalize().ok();
     if me.is_some() && p.media.iter().any(|m| Path::new(&m.path).canonicalize().ok() == me) { return Err("That file is used in this project. Choose another name.".into()); }
     if let Some(d) = o.path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    let r = match o.kind { Kind::Film => film(g, p, o, a, z, &tmp, pr, None), Kind::Gif => gif(g, p, o, a, z, &tmp, pr), Kind::Sound => sound(p, a, z, &tmp, pr), Kind::Picture => still(g, p, o, a, &tmp) };
+    let r = match o.kind { Kind::Film => film(g.ok_or("GPU required")?, p, o, a, z, &tmp, pr, None), Kind::Gif => gif(g.ok_or("GPU required")?, p, o, a, z, &tmp, pr), Kind::Sound => sound(p, a, z, &tmp, pr), Kind::Picture => still(g.ok_or("GPU required")?, p, o, a, &tmp) };
     let r = r.and_then(|()| std::fs::rename(&tmp, &o.path).map_err(|e| e.to_string()));
     if r.is_err() { let _ = std::fs::remove_file(&tmp); }
     r.map_err(|e| if crate::store::full(&e) { "The disk is full".into() } else { e })

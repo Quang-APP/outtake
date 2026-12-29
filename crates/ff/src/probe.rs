@@ -17,7 +17,20 @@ impl Input {
         unsafe {
             let n = name(p)?;
             let mut c = std::ptr::null_mut();
-            ok(sys::avformat_open_input(&mut c, n.as_ptr(), std::ptr::null(), std::ptr::null_mut()))?;
+            // A headless MCP decode may only open self-contained local media, not playlists,
+            // network protocols or a sequence of other files. The GUI is unchanged.
+            let mut options = std::ptr::null_mut();
+            if std::env::var_os("OUTTAKE_MCP_LOCAL_ONLY").is_some() {
+                for (key, value) in [
+                    ("protocol_whitelist", "file"),
+                    ("format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,flv,asf,mpeg,mp3,wav,flac,ogg,aac,opus,gif,apng,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,targa_pipe"),
+                ] {
+                    sys::av_dict_set(&mut options, crate::c(key).as_ptr(), crate::c(value).as_ptr(), 0);
+                }
+            }
+            let result = sys::avformat_open_input(&mut c, n.as_ptr(), std::ptr::null(), &mut options);
+            sys::av_dict_free(&mut options);
+            ok(result)?;
             let i = Input(c);
             (*c).flags |= sys::AVFMT_FLAG_GENPTS as c_int;
             ok(sys::avformat_find_stream_info(c, std::ptr::null_mut()))?;

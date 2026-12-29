@@ -1,0 +1,89 @@
+name: Verify and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  broker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p outtake-core
+      - run: cargo build --release --locked -p outtake-mcp
+      - run: python3 crates/mcp/tests/stdio_smoke.py target/release/outtake-mcp
+      - run: python3 -m venv sdk-env && sdk-env/bin/pip install mcp==1.29.0 && sdk-env/bin/python crates/mcp/tests/sdk_smoke.py target/release/outtake-mcp
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers patchelf libxkbcommon-dev libx11-dev libwayland-dev mesa-vulkan-drivers
+      - uses: actions/cache@v4
+        id: ffmpeg
+        with:
+          path: vendor/ffmpeg/linux
+          key: outtake-ff-linux-${{ runner.arch }}-${{ hashFiles('tools/ffmpeg.sh') }}
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: bash tools/ffmpeg.sh linux
+      - uses: actions/cache@v4
+        id: hear
+        with:
+          path: vendor/hear/linux
+          key: outtake-hear-linux-${{ runner.arch }}-${{ hashFiles('tools/hear.sh') }}
+      - if: steps.hear.outputs.cache-hit != 'true'
+        run: bash tools/hear.sh linux
+        env:
+          JOBS: 2
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          mkdir -p "$RUNNER_TEMP/outtake-test-xdg"
+          chmod 700 "$RUNNER_TEMP/outtake-test-xdg"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/outtake-test-xdg" LP_NUM_THREADS=2
+          cargo test --locked --workspace
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/vendor/ffmpeg/linux/lib
+      - run: bash packaging/linux.sh
+      - name: Installed MCP smoke (native worker)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/outtake-release" "$RUNNER_TEMP/outtake-home" "$RUNNER_TEMP/xdg"
+          chmod 700 "$RUNNER_TEMP/xdg"
+          tar -xJf dist/outtake-*-linux-x86_64.tar.xz -C "$RUNNER_TEMP/outtake-release"
+          HOME="$RUNNER_TEMP/outtake-home" bash "$RUNNER_TEMP"/outtake-release/outtake-*/install.sh
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          python3 crates/mcp/tests/stdio_smoke.py "$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp" --media --film
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outtake-linux
+          path: dist/outtake-*-linux-x86_64.tar.xz
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [broker, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: outtake-linux
+          path: dist
+      - name: Publish verified installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          tag="v${version}-build.${GITHUB_SHA:0:12}"
+          (cd dist; sha256sum outtake-*.tar.xz > SHA256SUMS)
+          gh release view "$tag" >/dev/null 2>&1 && exit 0
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Outtake $version · on-demand MCP" --notes "Verified native Linux installer and stdio MCP server. Extract, run install.sh, then configure the MCP host using MCP.md included in the bundle." dist/*

@@ -25,6 +25,7 @@ get libvpx https://github.com/webmproject/libvpx v1.15.2
 get nv-codec-headers https://github.com/FFmpeg/nv-codec-headers n11.1.5.4
 get AMF https://github.com/GPUOpen-LibrariesAndSDKs/AMF v1.5.3
 get Vulkan-Headers https://github.com/KhronosGroup/Vulkan-Headers v1.4.328
+B=$root/vendor/build/ffmpeg-$T; P=$B/prefix; mkdir -p "$B" "$P"
 export PKG_CONFIG_PATH=$P/lib/pkgconfig PKG_CONFIG_LIBDIR=$P/lib/pkgconfig
 if [ $T = win ]; then X="--host=x86_64-w64-mingw32"; CP=x86_64-w64-mingw32-; fi
 make -s -C $S/nv-codec-headers PREFIX=$P install
@@ -62,7 +63,7 @@ O="--prefix=$P --enable-shared --disable-static --disable-programs --disable-doc
  --disable-filters --enable-filter=scale,format,palettegen,paletteuse,split,fps,yadif,bwdif,null,anull,aresample,atempo,loudnorm,ebur128,showwavespic,testsrc2,sine,aformat,buffer,buffersink,abuffer,abuffersink,color,colorspace
  --disable-hwaccel=*_vaapi --pkg-config=pkg-config --pkg-config-flags=--static"
 if [ $T = win ]; then O="$O --arch=x86_64 --target-os=mingw32 --cross-prefix=$CP --enable-mediafoundation --enable-d3d11va --enable-dxva2 --extra-ldflags=-static --extra-libs=-lstdc++"
-else O="$O --enable-vulkan --extra-cflags=-I$P/include --extra-ldsoflags=-Wl,-rpath,'\$\$ORIGIN'"; fi
+else O="$O --enable-vulkan --extra-libs=-lstdc++ --extra-cflags=-I$P/include --extra-ldsoflags=-Wl,-rpath,'\$\$ORIGIN'"; fi
 $S/ffmpeg/configure $O > conf.log 2>&1 || { tail -30 conf.log; tail -30 ffbuild/config.log; exit 1; }
 make -s -j4 > make.log 2>&1 || { grep -n error make.log | head; tail -5 make.log; exit 1; }
 make -s install >/dev/null

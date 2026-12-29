@@ -7,6 +7,10 @@ Records your game and cuts the video. For Linux and Windows, in Rust. (Outtake i
 - **Helpers**: subtitles in Vietnamese and English on your own machine, wide to vertical, pauses out, zoom to the clicks, before and after, timelapse.
 - **Screenshots** with arrows, boxes, numbers and text drawn on them.
 
+## On-demand MCP for AI agents
+
+Outtake includes a lightweight local stdio MCP broker and a lazy native media worker. See [MCP setup, editing workflow and safety](MCP.md). No background service or GUI startup required.
+
 ## Build
 
 ```sh
@@ -29,6 +33,7 @@ packaging/windows.sh       # dist/outtake-…-windows-x64-setup.exe, from Linux 
 | `crates/sound` | Mixes it, sound effects, made sounds, devices. |
 | `crates/engine` | Plays, exports, imports, saves, writes subtitles; the helpers. |
 | `crates/record` | Records: PipeWire and X11 on Linux, Windows.Graphics.Capture on Windows. |
+| `crates/mcp` | Local stdio broker, in-memory native edit sessions and on-demand media worker. |
 | `app` | The windows. All text is English in the code; `app/src/vi.txt` holds the Vietnamese. |
 
 `cargo test --workspace` tests everything that needs no screen.

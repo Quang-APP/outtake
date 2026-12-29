@@ -1,0 +1,3160 @@
+[
+  {
+    "name": "app_info",
+    "description": "Report version, configured scope, native media worker availability, editing workflow and precise time units.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "effect_catalog",
+    "description": "Discover native visual/audio effects, transitions, parameter ranges/defaults, fonts, shapes, easing and animation properties. Avoid guessing identifiers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_create",
+    "description": "Create a new in-memory native project (not saved). Refuses to replace an unsaved session unless discard is explicitly true.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "fps": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "d": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "n",
+            "d"
+          ],
+          "additionalProperties": false
+        },
+        "discard": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "width",
+        "height",
+        "fps"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_open",
+    "description": "Read a native .outtake project into a new offline edit session. No GUI opened. Refuses to discard unsaved edits unless explicitly requested.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "discard": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_summary",
+    "description": "Inspect dimensions, FPS, counts, track order, revision, saved state and duration; then inspect individual tracks/clips/media using stable IDs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_inspect",
+    "description": "Paginated timeline, media, marks or detailed native objects. Collection kinds: clips, tracks, media, marks. ID with clip/track/media returns native object; track detail omits clips (inspect clip list by track). Native time is ticks (240000/s); summary times use seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "clips",
+            "tracks",
+            "media",
+            "marks",
+            "clip",
+            "track",
+            "asset"
+          ]
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Stable object ID from inspection"
+        },
+        "track_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Stable object ID from inspection"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_validate",
+    "description": "Check timeline and asset availability, root policy, visible coverage and audio track status; warnings are factual, not a subjective quality rating.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_save",
+    "description": "Save native .outtake to a NEW path. Never overwrites source or existing output. Do not edit the same file simultaneously in the GUI. Use expected_revision from current session.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        }
+      },
+      "required": [
+        "path",
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "project_close",
+    "description": "Close offline project. Unsaved edits require discard:true. Cancels any active export.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "discard": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_batch",
+    "description": "Apply native timeline operations atomically; all succeed or none commit. Dry run predicts generated IDs and summary without committing. IDs from earlier independent calls or predicted dry run may be used. Revision rejects stale edits. Move/trim/slip/pace default to linked clips; ripple uses native edit behavior. Angles/crop/opacity and text use native units.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "project_settings"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "fps": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "d": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "d"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "background": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "op"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_track"
+                  },
+                  "sound": {
+                    "type": "boolean"
+                  },
+                  "index": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "sound"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "set_track"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "solo": {
+                    "type": "boolean"
+                  },
+                  "locked": {
+                    "type": "boolean"
+                  },
+                  "gain": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "duck": {
+                    "type": "number"
+                  },
+                  "speech": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "move_track"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "index": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remove_track"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "allow_nonempty": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "place_media"
+                  },
+                  "media_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "track_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "source_start": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "source_end": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  }
+                },
+                "required": [
+                  "op",
+                  "media_id",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remove_media"
+                  },
+                  "media_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  }
+                },
+                "required": [
+                  "op",
+                  "media_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_text"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "track_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "font": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "color": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "op",
+                  "at",
+                  "duration",
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_shape"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "track_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "figure": {
+                    "type": "string",
+                    "enum": [
+                      "Box",
+                      "Oval",
+                      "Star",
+                      "Heart",
+                      "Arrow",
+                      "Burst",
+                      "Bubble",
+                      "Ring",
+                      "Line",
+                      "Triangle"
+                    ]
+                  },
+                  "fill": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  "width": {
+                    "type": "number"
+                  },
+                  "height": {
+                    "type": "number"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "op",
+                  "at",
+                  "duration",
+                  "figure"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_adjustment"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "track_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  }
+                },
+                "required": [
+                  "op",
+                  "at",
+                  "duration"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_keys"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "track_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "media_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "style": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "op",
+                  "at",
+                  "duration",
+                  "media_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "set_clip"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "color": {
+                    "type": "integer"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "source_start": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "reverse": {
+                    "type": "boolean"
+                  },
+                  "preserve_pitch": {
+                    "type": "boolean"
+                  },
+                  "blend": {
+                    "type": "string",
+                    "enum": [
+                      "Normal",
+                      "Screen",
+                      "Add",
+                      "Multiply",
+                      "Overlay",
+                      "SoftLight",
+                      "Lighten",
+                      "Darken",
+                      "Difference"
+                    ]
+                  },
+                  "smear": {
+                    "type": "number"
+                  },
+                  "hard": {
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "type": "object",
+                    "description": "Complete native Text object from clip inspection; fields s,font,size,color required; preserves style options including word timing, shadow, width, alignment, gradient, animation.",
+                    "properties": {
+                      "s": {
+                        "type": "string"
+                      },
+                      "font": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "number"
+                      },
+                      "color": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "color2": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "edge": {
+                        "type": "number"
+                      },
+                      "edge_color": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "shadow": {
+                        "type": "number"
+                      },
+                      "shadow_color": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "shadow_blur": {
+                        "type": "number"
+                      },
+                      "back": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "back_round": {
+                        "type": "number"
+                      },
+                      "back_pad": {
+                        "type": "number"
+                      },
+                      "align": {
+                        "type": "string",
+                        "enum": [
+                          "Left",
+                          "Middle",
+                          "Right"
+                        ]
+                      },
+                      "gap": {
+                        "type": "number"
+                      },
+                      "line": {
+                        "type": "number"
+                      },
+                      "caps": {
+                        "type": "boolean"
+                      },
+                      "width": {
+                        "type": "number"
+                      },
+                      "enter": {
+                        "anyOf": [
+                          {
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "leave": {
+                        "anyOf": [
+                          {
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "alive": {
+                        "type": "integer"
+                      },
+                      "words": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "s": {
+                              "type": "string"
+                            },
+                            "from": {
+                              "type": "integer"
+                            },
+                            "to": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "s",
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 10000
+                      },
+                      "spoken": {
+                        "type": "string",
+                        "enum": [
+                          "None",
+                          "Color",
+                          "Box",
+                          "Grow",
+                          "Reveal",
+                          "Alone"
+                        ]
+                      },
+                      "spoken_color": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      }
+                    },
+                    "required": [
+                      "s",
+                      "font",
+                      "size",
+                      "color"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "shape": {
+                    "type": "object",
+                    "properties": {
+                      "figure": {
+                        "type": "string",
+                        "enum": [
+                          "Box",
+                          "Oval",
+                          "Star",
+                          "Heart",
+                          "Arrow",
+                          "Burst",
+                          "Bubble",
+                          "Ring",
+                          "Line",
+                          "Triangle"
+                        ]
+                      },
+                      "w": {
+                        "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "t": {
+                                  "type": "integer"
+                                },
+                                "v": {
+                                  "type": "number"
+                                },
+                                "ease": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "Hold",
+                                        "Line",
+                                        "Soft",
+                                        "In",
+                                        "Out",
+                                        "Over",
+                                        "Bounce",
+                                        "Spring"
+                                      ]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "Curve": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          },
+                                          "maxItems": 4
+                                        }
+                                      },
+                                      "required": [
+                                        "Curve"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "t",
+                                "v"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "maxItems": 4096
+                          }
+                        ]
+                      },
+                      "h": {
+                        "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "t": {
+                                  "type": "integer"
+                                },
+                                "v": {
+                                  "type": "number"
+                                },
+                                "ease": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "Hold",
+                                        "Line",
+                                        "Soft",
+                                        "In",
+                                        "Out",
+                                        "Over",
+                                        "Bounce",
+                                        "Spring"
+                                      ]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "Curve": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          },
+                                          "maxItems": 4
+                                        }
+                                      },
+                                      "required": [
+                                        "Curve"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "t",
+                                "v"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "maxItems": 4096
+                          }
+                        ]
+                      },
+                      "fill": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "edge": {
+                        "type": "number"
+                      },
+                      "edge_color": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "round": {
+                        "type": "number"
+                      },
+                      "fill2": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "figure",
+                      "w",
+                      "h",
+                      "fill",
+                      "edge",
+                      "edge_color",
+                      "round"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "fade_in": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "fade_out": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "enter": {
+                    "type": "array",
+                    "description": "Native [Move, duration_ticks]"
+                  },
+                  "leave": {
+                    "type": "array",
+                    "description": "Native [Move, duration_ticks]"
+                  },
+                  "clear_enter": {
+                    "type": "boolean"
+                  },
+                  "clear_leave": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "set_animation"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "property": {
+                    "type": "string",
+                    "enum": [
+                      "x",
+                      "y",
+                      "size",
+                      "w",
+                      "h",
+                      "turn",
+                      "opacity",
+                      "left",
+                      "right",
+                      "top",
+                      "bottom",
+                      "round",
+                      "ax",
+                      "ay",
+                      "speed",
+                      "gain",
+                      "pan",
+                      "shape_width",
+                      "shape_height",
+                      "effect",
+                      "mask"
+                    ]
+                  },
+                  "animation": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "effect_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "mask_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "parameter": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "property",
+                  "animation"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_effect"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "audio": {
+                    "type": "boolean"
+                  },
+                  "parameters": {
+                    "type": "array",
+                    "items": {
+                      "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "t": {
+                                "type": "integer"
+                              },
+                              "v": {
+                                "type": "number"
+                              },
+                              "ease": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "Hold",
+                                      "Line",
+                                      "Soft",
+                                      "In",
+                                      "Out",
+                                      "Over",
+                                      "Bounce",
+                                      "Spring"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "Curve": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "number"
+                                        },
+                                        "maxItems": 4
+                                      }
+                                    },
+                                    "required": [
+                                      "Curve"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "t",
+                              "v"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 4096
+                        }
+                      ]
+                    },
+                    "maxItems": 64
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "set_effect"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "effect_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "parameters": {
+                    "type": "array",
+                    "items": {
+                      "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "t": {
+                                "type": "integer"
+                              },
+                              "v": {
+                                "type": "number"
+                              },
+                              "ease": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "Hold",
+                                      "Line",
+                                      "Soft",
+                                      "In",
+                                      "Out",
+                                      "Over",
+                                      "Bounce",
+                                      "Spring"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "Curve": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "number"
+                                        },
+                                        "maxItems": 4
+                                      }
+                                    },
+                                    "required": [
+                                      "Curve"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "t",
+                              "v"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 4096
+                        }
+                      ]
+                    },
+                    "maxItems": 64
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "effect_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remove_effect"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "effect_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "effect_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "move_effect"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "effect_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "index": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "effect_id",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_mask"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "Box",
+                      "Oval",
+                      "Half",
+                      "Pen"
+                    ]
+                  },
+                  "x": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "y": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "width": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "height": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "turn": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "soft": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "round": {
+                    "description": "Native animation: constant number or clip-local tick keys (240000 ticks/second); e.g. [{\"t\":0,\"v\":0,\"ease\":\"Soft\"},{\"t\":240000,\"v\":1}].",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "t": {
+                              "type": "integer"
+                            },
+                            "v": {
+                              "type": "number"
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Hold",
+                                    "Line",
+                                    "Soft",
+                                    "In",
+                                    "Out",
+                                    "Over",
+                                    "Bounce",
+                                    "Spring"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "Curve": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "number"
+                                      },
+                                      "maxItems": 4
+                                    }
+                                  },
+                                  "required": [
+                                    "Curve"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "t",
+                            "v"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 4096
+                      }
+                    ]
+                  },
+                  "invert": {
+                    "type": "boolean"
+                  },
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 2
+                    },
+                    "maxItems": 4096
+                  },
+                  "rides": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remove_mask"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "mask_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "mask_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "set_mask"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "mask_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "invert": {
+                    "type": "boolean"
+                  },
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 2
+                    },
+                    "maxItems": 4096
+                  },
+                  "rides": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id",
+                  "mask_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "set_transition"
+                  },
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "description": "Native transition ID from effect catalog; omit kind to clear"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "parameters": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 64
+                  }
+                },
+                "required": [
+                  "op",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "link"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "unlink": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "split"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "move"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "delta": {
+                    "type": "number"
+                  },
+                  "track_offset": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "[picture upward offset, sound downward offset]"
+                  },
+                  "insert": {
+                    "type": "boolean"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids",
+                  "delta"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "trim"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "left": {
+                    "type": "boolean"
+                  },
+                  "delta": {
+                    "type": "number"
+                  },
+                  "ripple": {
+                    "type": "boolean"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids",
+                  "left",
+                  "delta"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "roll"
+                  },
+                  "left_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "right_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Stable object ID from inspection"
+                  },
+                  "delta": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "op",
+                  "left_id",
+                  "right_id",
+                  "delta"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "slip"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "delta": {
+                    "type": "number"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids",
+                  "delta"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "pace"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "rate": {
+                    "type": "number"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids",
+                  "rate"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "duplicate"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remove_clips"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  },
+                  "ripple": {
+                    "type": "boolean"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "ids"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "cut_range"
+                  },
+                  "start": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "end": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  }
+                },
+                "required": [
+                  "op",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "open_gap"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "track_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Stable object ID from inspection"
+                    },
+                    "maxItems": 10000
+                  }
+                },
+                "required": [
+                  "op",
+                  "at",
+                  "duration",
+                  "track_ids"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "close_gap"
+                  },
+                  "start": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "end": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  }
+                },
+                "required": [
+                  "op",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "add_marker"
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 86400,
+                    "description": "Seconds on the timeline/source"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "color": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "op",
+                  "at",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "remove_marker"
+                  },
+                  "index": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "op",
+                  "index"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 128
+        }
+      },
+      "required": [
+        "expected_revision",
+        "operations"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "undo",
+    "description": "Undo one committed batch in this offline session, with optimistic revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        }
+      },
+      "required": [
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "redo",
+    "description": "Redo an undone batch, with optimistic revision.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        }
+      },
+      "required": [
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "asset_probe",
+    "description": "Read real duration, streams, dimensions and codec from a local media file using native Outtake FFmpeg; no project needed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "asset_import",
+    "description": "Probe and register local media in current project without placing it; returns stable media ID. Use edit_batch/place_media to place video and linked stream(s).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        }
+      },
+      "required": [
+        "path",
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "asset_relink",
+    "description": "Relink a missing asset to verified local media of compatible type and streams. Reject edits that exceed replacement source duration.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "media_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Stable object ID from inspection"
+        },
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        }
+      },
+      "required": [
+        "media_id",
+        "path",
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "audio_analyze",
+    "description": "Measure source audio peak/RMS and clipped sample rate in a bounded range (max 120 seconds); native FFmpeg decoding; not an LUFS measure.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "stream": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Seconds on the timeline/source"
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Seconds on the timeline/source"
+        }
+      },
+      "required": [
+        "path",
+        "stream",
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "caption_import",
+    "description": "Import existing local SRT into a fresh named subtitle track with native text/word timing. This creates clips, not a destructive overwrite.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        },
+        "name": {
+          "type": "string"
+        },
+        "font": {
+          "type": "string"
+        },
+        "size": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "path",
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "caption_export",
+    "description": "Export selected subtitle track to a NEW .srt file; uses native timing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "track_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Stable object ID from inspection"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        }
+      },
+      "required": [
+        "path",
+        "track_id",
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "render_start",
+    "description": "Queue exact native export/preview from current revision. GPU starts only in media worker. Picture renders single PNG at start time; Film MP4, Gif GIF, Sound WAV. Output must be new. Poll render_status, then read_preview for model-visible PNG. Choose low dimensions for quick review; inspect before final quality render.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Latest session revision from project_summary (required optimistic concurrency check)"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Film",
+            "Gif",
+            "Sound",
+            "Picture"
+          ]
+        },
+        "pack": {
+          "type": "string",
+          "enum": [
+            "H264",
+            "Hevc",
+            "Av1"
+          ]
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "fps": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "d": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "n",
+            "d"
+          ],
+          "additionalProperties": false
+        },
+        "mbit": {
+          "type": "number"
+        },
+        "quality": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 51
+        },
+        "audio_kbit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 512
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Seconds on the timeline/source"
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Seconds on the timeline/source"
+        }
+      },
+      "required": [
+        "path",
+        "expected_revision",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "render_status",
+    "description": "Poll the active render or analysis. On render completion atomically publishes the new file and reports encoder metadata; on analysis completion returns measured results.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "render_cancel",
+    "description": "Cancel currently active render or analysis and discard only private partial data.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_preview",
+    "description": "Return actual generated PNG as MCP image content for model visual review (max 3 MiB, only renders in this session).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Local path inside configured roots (absolute if multiple roots)"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "timeline_helper",
+    "description": "Use native editorial helpers: punch impact, before/after wipe, crop-aware reshape, or camera zoom to explicit click positions. All changes are validated, revision-checked and undoable; dry_run previews resulting project summary. No capture.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expected_revision": {
+          "type": "integer"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "punch",
+            "compare",
+            "reshape",
+            "zoom_to"
+          ]
+        },
+        "clip_id": {
+          "type": "integer"
+        },
+        "at": {
+          "type": "number",
+          "description": "Clip-local seconds"
+        },
+        "before_id": {
+          "type": "integer"
+        },
+        "after_id": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "clicks": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "array",
+            "description": "[clip-local seconds,x,y], normalized source coordinates 0..1",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
+        }
+      },
+      "required": [
+        "expected_revision",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "media_analysis_start",
+    "description": "Run bounded native analysis of scoped media asynchronously. silence detects source quiet ranges; beats estimates tempo/transient times; motion finds visual action; track follows a user-specified normalized point; transcribe uses an already installed local Whisper model and returns timed words (no model download). Poll render_status, cancel via render_cancel. No captures or network.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "silence",
+            "beats",
+            "motion",
+            "track",
+            "transcribe"
+          ]
+        },
+        "stream": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "below_db": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 0
+        },
+        "least_seconds": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 120
+        },
+        "room_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "point": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "model": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "en",
+            "vi",
+            "auto"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  }
+]

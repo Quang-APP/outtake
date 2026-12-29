@@ -30,21 +30,33 @@ VIAddVersionKey "LegalCopyright" "MIT"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Vietnamese"
 !insertmacro MUI_LANGUAGE "English"
-LangString Open ${LANG_VIETNAMESE} "Outtake đang mở. Hãy đóng app rồi thử lại."
-LangString Open ${LANG_ENGLISH} "Outtake is running. Close it and try again."
+LangString Open ${LANG_VIETNAMESE} "Outtake hoặc MCP đang chạy. Hãy đóng app và AI agent rồi thử lại."
+LangString Open ${LANG_ENGLISH} "Outtake or its MCP server is running. Close the app and MCP host, then retry."
 
 Var Again
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Outtake"
 
-; Waits until the program can be written to, that is until it has ended.
+ ; Wait until all three executables can be replaced, before copying any file.
+!macro CheckWritable file
+  ${If} ${FileExists} "$INSTDIR\${file}"
+    ClearErrors
+    FileOpen $0 "$INSTDIR\${file}" a
+    ${If} ${Errors}
+      StrCpy $2 1
+    ${Else}
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
+!macroend
 !macro WaitForEnd un
 Function ${un}WaitForEnd
   StrCpy $1 0
-  ${DoWhile} ${FileExists} "$INSTDIR\outtake.exe"
-    ClearErrors
-    FileOpen $0 "$INSTDIR\outtake.exe" a
-    ${IfNot} ${Errors}
-      FileClose $0
+  ${Do}
+    StrCpy $2 0
+    !insertmacro CheckWritable "outtake.exe"
+    !insertmacro CheckWritable "outtake-mcp.exe"
+    !insertmacro CheckWritable "outtake-mcp-media.exe"
+    ${If} $2 == 0
       ${ExitDo}
     ${EndIf}
     IntOp $1 $1 + 1
@@ -80,6 +92,9 @@ Section
   SetOutPath "$INSTDIR"
   Call WaitForEnd
   File "/oname=outtake.exe" "${EXE}"
+  File "/oname=outtake-mcp.exe" "${MCP}"
+  File "/oname=outtake-mcp-media.exe" "${MCPMEDIA}"
+  File "/oname=MCP.md" "${MCPDOC}"
   File "${DLLS}\*.dll"
   File "/oname=licenses.txt" "${LICENSES}"
 !ifdef HEAR
@@ -114,6 +129,9 @@ SectionEnd
 Section "Uninstall"
   Call un.WaitForEnd
   Delete "$INSTDIR\outtake.exe"
+  Delete "$INSTDIR\outtake-mcp.exe"
+  Delete "$INSTDIR\outtake-mcp-media.exe"
+  Delete "$INSTDIR\MCP.md"
   Delete "$INSTDIR\licenses.txt"
   Delete "$INSTDIR\avcodec-62.dll"
   Delete "$INSTDIR\avfilter-11.dll"
