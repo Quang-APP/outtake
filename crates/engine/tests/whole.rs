@@ -164,20 +164,35 @@ fn it_runs_in_time() {
     let m = p.add_media(import::look(&src).unwrap());
     p.add_file(m, 0, None, None);
     let mut pl = Player::new(Arc::new(p));
+    // Sleep and audio-device initialization are not exact deadlines on a shared
+    // runner. Bracket play() and the position sample with the monotonic wall
+    // clock, retaining the original drift allowances instead of treating a late
+    // scheduled test thread as an unexpectedly fast playback clock.
+    let start = std::time::Instant::now();
     pl.play(SEC / 2, 1.0);
     let t = std::time::Instant::now();
     let mut last = 0;
     while t.elapsed().as_secs_f64() < 1.5 { let x = pl.pos(); assert!(x + SEC / 100 >= last, "back from {last} to {x}"); last = x; std::thread::sleep(std::time::Duration::from_millis(8)); }
+    let before = std::time::Instant::now();
     let s = secs(pl.pos()) - 0.5;
-    assert!((1.0..1.6).contains(&s), "{s}");
+    let after = std::time::Instant::now();
+    let lo = before.duration_since(t).as_secs_f64() - 0.5;
+    let hi = after.duration_since(start).as_secs_f64() + 0.1;
+    assert!((lo..=hi).contains(&s), "1x: {s}s outside elapsed interval {lo}..{hi}s");
     pl.stop();
     let a = pl.pos();
     std::thread::sleep(std::time::Duration::from_millis(30));
     assert_eq!(a, pl.pos());
+    let start = std::time::Instant::now();
     pl.play(0, 2.0);
+    let t = std::time::Instant::now();
     std::thread::sleep(std::time::Duration::from_millis(500));
+    let before = std::time::Instant::now();
     let s = secs(pl.pos());
-    assert!((0.9..1.2).contains(&s), "{s}");
+    let after = std::time::Instant::now();
+    let lo = 2.0 * before.duration_since(t).as_secs_f64() - 0.1;
+    let hi = 2.0 * after.duration_since(start).as_secs_f64() + 0.2;
+    assert!((lo..=hi).contains(&s), "2x: {s}s outside elapsed interval {lo}..{hi}s");
 }
 #[test]
 fn small_pictures_and_outlines() {
