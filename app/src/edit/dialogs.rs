@@ -36,39 +36,79 @@ enum Then { Stay, Close, Do(Box<dyn FnOnce(&mut Editor)>) }
 use Then::*;
 fn go(f: impl FnOnce(&mut Editor) + 'static) -> Then { Do(Box::new(f)) }
 
+// The common shell has fixed content geometry, so its top-left can be
+// computed from the current viewport rather than egui's previous measured
+// area size. This matters on the very first frame after a DPI/scale change.
+fn settings_shell(full: Rect) -> (f32, f32, egui::Pos2) {
+    let width = 440.0_f32.min((full.width() - 66.0).max(300.0));
+    let height = (full.height() - 100.0).clamp(100.0, 520.0);
+    let outer = vec2(width + 46.0, height + 46.0); // frame margins and stroke
+    (width, height, full.center() - outer * 0.5)
+}
+
 pub fn show(ctx: &egui::Context, ed: &mut Editor, full: Rect) {
     let Some(mut d) = ed.dialog.take() else { return };
-    let kind = std::mem::discriminant(&d);
-    let k = motion::enter(ctx, Eid::unique(("dialog", kind)), 0.0, 0.2);
-    let shade = egui::Area::new(Eid::unique("shade")).order(Order::Foreground).fixed_pos(full.min).show(ctx, |ui| { let (r, resp) = ui.allocate_exact_size(full.size(), Sense::click_and_drag()); ui.painter().rect_filled(r, 12.0, Color32::from_black_alpha((150.0 * k) as u8)); resp }).inner;
-    let w = match &d { Dialog::Export(_) => 760.0, Dialog::Keys => 680.0, Dialog::Settings | Dialog::Ai(_) => 440.0_f32.min((full.width() - 66.0).max(300.0)), _ => 400.0 };
+    // Settings and AI are pages of one persistent dialog, not new windows.
+    // Reusing the area id preserves its measured size and input layer on a page change.
+    let configured = matches!(&d, Dialog::Settings | Dialog::Ai(_));
+    let kind = if configured { std::mem::discriminant(&Dialog::Settings) } else { std::mem::discriminant(&d) };
+    let k = if configured { 1.0 } else { motion::enter(ctx, Eid::unique(("dialog", kind)), 0.0, 0.2) };
+    let popup_was_open = egui::Popup::is_any_open(ctx);
+    let shade = egui::Area::new(Eid::unique("shade")).order(Order::Foreground).fade_in(!configured).fixed_pos(full.min).show(ctx, |ui| {
+        if configured && ui.is_sizing_pass() { ctx.request_discard("Measure settings veil"); }
+        let (r, resp) = ui.allocate_exact_size(full.size(), Sense::click_and_drag());
+        ui.painter().rect_filled(r, 12.0, Color32::from_black_alpha((150.0 * k) as u8));
+        resp
+    }).inner;
+    let (settings_width, settings_height, settings_origin) = settings_shell(full);
+    let w = match &d { Dialog::Export(_) => 760.0, Dialog::Keys => 680.0, Dialog::Settings | Dialog::Ai(_) => settings_width, _ => 400.0 };
     let mut then = Stay;
-    let r = egui::Area::new(Eid::unique(("dialog-body", kind))).order(Order::Foreground).pivot(Align2::CENTER_CENTER).fixed_pos(full.center() + vec2(0.0, 14.0 * (1.0 - k))).show(ctx, |ui| {
+    let r = egui::Area::new(Eid::unique(("dialog-body", kind))).order(Order::Foreground).fade_in(!configured)
+        .pivot(if configured { Align2::LEFT_TOP } else { Align2::CENTER_CENTER })
+        .constrain(!configured)
+        .fixed_pos(if configured { settings_origin } else { full.center() + vec2(0.0, 14.0 * (1.0 - k)) }).show(ctx, |ui| {
+        if configured && ui.is_sizing_pass() { ctx.request_discard("Measure settings dialog"); }
         ui.set_opacity(k);
         card().inner_margin(22).corner_radius(18).show(ui, |ui| {
             ui.set_width(w);
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            if let Dialog::Ai(s) = &mut d {
-                head(ui, tr("AI / MCP"));
-                let inner = w - 10.0; // room for the same floating scrollbar as Settings
-                egui::ScrollArea::vertical().max_height((full.height() - 188.0).max(100.0)).show(ui, |ui| {
-                    ui.set_width(inner);
-                    ai_setup::show(ui, ed, s, inner);
-                });
-                ui.add_space(8.0);
+            if configured {
+                let inner = w - 10.0;
+                let height = settings_height;
+                let top = ui.cursor().top();
+                let ai = matches!(&d, Dialog::Ai(_));
+                if let Dialog::Ai(s) = &mut d { s.poll(ctx, ed); }
+                let confirming = matches!(&d, Dialog::Ai(s) if s.confirming());
+                let pending = matches!(&d, Dialog::Ai(s) if s.pending());
+                let configured = matches!(&d, Dialog::Ai(s) if s.configured());
+                head(ui, if ai { tr("AI / MCP") } else { tr("Settings") });
+                let scroll_height = (height - (ui.cursor().top() - top) - 42.0).max(40.0);
+                let mut scroll = egui::ScrollArea::vertical().id_salt(if confirming { "ai-confirmation" } else if pending { "ai-progress" } else if configured { "ai-result" } else if ai { "ai-page" } else { "settings-page" })
+                    .min_scrolled_height(scroll_height).max_height(scroll_height).auto_shrink([false, false]);
+                if matches!(&d, Dialog::Ai(s) if s.reveal_confirmation()) { scroll = scroll.vertical_scroll_offset(0.0); }
+                scroll.show(ui, |ui| {
+                        ui.set_width(inner);
+                        if let Dialog::Ai(s) = &mut d { ai_setup::show(ui, ed, s, inner); }
+                        else { settings(ui, ed, inner); }
+                    });
                 ui.allocate_ui_with_layout(vec2(w, 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled_ui(!s.applying(), |ui| button(ui, None, tr("Done"), true)).inner.clicked() { then = Close; }
-                    if ui.add_enabled_ui(!s.applying(), |ui| button(ui, Some(LEFT), tr("Settings"), false)).inner.clicked() { ed.dialog = Some(Dialog::Settings); }
+                    if let Dialog::Ai(s) = &mut d {
+                        if ai_setup::footer(ui, ed, s) { then = Close; }
+                    } else {
+                        let done = button(ui, None, tr("Done"), true).clicked();
+                        let enter = !popup_was_open && !ui.ctx().egui_wants_keyboard_input()
+                            && ui.input(|i| i.key_pressed(Key::Enter));
+                        if done || enter { then = Close; }
+                    }
                 });
             } else {
                 egui::ScrollArea::vertical().min_scrolled_height(full.height() - 100.0).max_height(full.height() - 100.0).show(ui, |ui| { ui.set_width(w); then = body(ui, ed, &mut d, w); });
             }
         });
     }).response;
-    // A native popup is another foreground area; raising the dialog over it hides
-    // the chooser. Let the popup remain above its parent until it closes.
+    // Escape/outside click dismisses only the topmost overlay, never both pages.
     if !egui::Popup::is_any_open(ctx) { ctx.move_to_top(r.layer_id); }
-    if (shade.clicked() || ctx.input(|i| i.key_pressed(Key::Escape))) && !matches!(&d, Dialog::Ai(s) if s.applying()) && matches!(then, Stay) && !egui::Popup::is_any_open(ctx) { then = Close; }
+    if !popup_was_open && (shade.clicked() || ctx.input(|i| i.key_pressed(Key::Escape))) && !matches!(&d, Dialog::Ai(s) if s.applying()) && matches!(then, Stay) && !egui::Popup::is_any_open(ctx) { then = Close; }
     match then { Stay => if ed.dialog.is_none() { ed.dialog = Some(d) }, Close => {} Do(f) => f(ed) }
 }
 fn head(ui: &mut Ui, text: &str) { ui.label(egui::RichText::new(text).font(bold(20.0))); ui.add_space(4.0); }
@@ -85,8 +125,7 @@ fn foot(ui: &mut Ui, cancel: bool, main: &str, on: bool) -> (bool, bool) {
 fn body(ui: &mut Ui, ed: &mut Editor, d: &mut Dialog, w: f32) -> Then {
     match d {
         Dialog::Export(e) => export(ui, ed, e, w),
-        Dialog::Settings => { settings(ui, ed, w); if foot(ui, false, tr("Done"), true).0 { Close } else { Stay } }
-        Dialog::Ai(_) => Stay,
+        Dialog::Settings | Dialog::Ai(_) => Stay,
         Dialog::Keys => { keys(ui, w); if foot(ui, false, tr("Done"), true).0 { Close } else { Stay } }
         Dialog::New => {
             head(ui, tr("New project"));
@@ -228,7 +267,6 @@ pub(super) fn settings_field(ui: &mut Ui, icon: Icon, label: &str, end: Icon, w:
     resp
 }
 fn settings(ui: &mut Ui, ed: &mut Editor, w: f32) {
-    head(ui, tr("Settings"));
     title(ui, tr("Language"));
     if pick(ui, &mut ed.set.lang, &[(Lang::En, "English"), (Lang::Vi, "Tiếng Việt")], w) { i18n::set(ed.set.lang); }
     ui.add_space(6.0);
@@ -275,4 +313,19 @@ fn keys(ui: &mut Ui, w: f32) {
         ui.spacing_mut().item_spacing.x = 24.0;
         for side in [[0, 3], [1, 2]] { ui.vertical(|ui| { ui.set_width(half); ui.spacing_mut().item_spacing = vec2(8.0, 4.0); for g in side { let (n, l) = KEYS[g]; title(ui, tr(n)); for (k, s) in l { let (r, _) = ui.allocate_exact_size(vec2(half, 22.0), Sense::hover()); let g = ui.painter().layout_no_wrap((if *k == "Delete" { k } else { i18n::find(k) }).to_string(), bold(11.0), TEXT); let b = Rect::from_min_size(r.min, vec2(g.size().x + 12.0, 20.0)); ui.painter().rect_filled(b, 5.0, RAISED); ui.painter().galley(b.center() - g.size() * 0.5, g, TEXT); ui.painter().text(pos2(r.left() + (b.width() + 9.0).max(118.0), r.center().y - 1.0), Align2::LEFT_CENTER, tr(s), font(12.5), DIM); } ui.add_space(8.0); } }); }
     });
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+    #[test]
+    fn settings_shell_stays_centered_and_inside_scaled_viewport() {
+        for size in [vec2(1400.0, 800.0), vec2(1000.0, 640.0), vec2(1000.0/1.2, 640.0/1.2)] {
+            let view = Rect::from_min_size(pos2(0.0, 0.0), size);
+            let (w, h, top) = settings_shell(view);
+            let outer = Rect::from_min_size(top, vec2(w + 46.0, h + 46.0));
+            assert!(view.contains_rect(outer));
+            assert!((outer.center() - view.center()).length() < 0.01);
+        }
+    }
 }

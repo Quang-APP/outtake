@@ -2733,3 +2733,21 @@ Thêm mục này, không ghi đè cài đặt khác. Sau đó khởi động l�
 
 Save projects before AI edits, then reopen the saved file to see changes.
 Lưu dự án trước khi AI sửa, rồi mở lại tệp đã lưu để xem thay đổi.
+
+Confirm AI connection
+Xác nhận kết nối AI
+
+Allow and connect
+Cho phép và kết nối
+
+Configured — restart AI client if open.
+Đã cấu hình. Khởi động lại ứng dụng AI nếu đang mở.
+
+Testing connection…
+Đang kiểm tra kết nối…
+
+Change
+Thay đổi
+
+Choose a project folder to enable connection.
+Chọn thư mục dự án để bật kết nối.

@@ -27,7 +27,7 @@ impl Stage {
 }
 /// What the window should do, and what it looks like now.
 #[derive(Default)]
-pub struct Win { pub maximized: bool, pub full: bool, pub focused: bool, pub dropping: Option<Pos2>, pub min: bool, pub max: bool, pub close: bool, pub drag: bool, pub full_toggle: bool, pub size: Option<egui::Vec2>, pub front: bool }
+pub struct Win { pub maximized: bool, pub full: bool, pub focused: bool, pub dropping: Option<Pos2>, pub min: bool, pub max: bool, pub close: bool, pub drag: bool, pub full_toggle: bool, pub size: Option<egui::Vec2>, pub front: bool, pub modal_focus: bool }
 pub trait Face {
     fn show(&mut self, ui: &mut egui::Ui, win: &mut Win);
     /// What has to go on while nobody can see the window: a desktop doesn't ask a hidden window for pictures.
@@ -147,7 +147,8 @@ impl App {
         surface.configure(&gpu.device, &conf);
         let ctx = egui::Context::default();
         theme::setup(&ctx);
-        ctx.options_mut(|o| { o.zoom_with_keyboard = false; o.max_passes = std::num::NonZeroUsize::new(1).unwrap(); });
+        ctx.options_mut(|o| { o.zoom_with_keyboard = false; // A second pass is only run on request (e.g. first modal measurement), never painted as a blank frame.
+            o.max_passes = std::num::NonZeroUsize::new(2).unwrap(); });
         let paint = Rc::new(RefCell::new(egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions { dithering: false, ..Default::default() })));
         let proxy = el.create_proxy();
         let face = make(Stage { gpu: gpu.clone(), paint: paint.clone(), wake: Arc::new(move || proxy.wake_up()) });
@@ -250,13 +251,16 @@ impl App {
         self.ctx.set_pixels_per_point(ppp);
         let had = self.ctx.memory(|m| m.focused());
         let (face, bar) = (&mut self.face, &mut self.bar);
-        let out = self.ctx.run_ui(raw, |ui| face.show(ui, bar));
+        let mut out = self.ctx.run_ui(raw, |ui| face.show(ui, bar));
         let g = self.gpu.clone();
         {
             let mut paint = self.paint.borrow_mut();
             for (id, d) in &out.textures_delta.set { for d in d { paint.update_texture(&g.device, &g.queue, *id, d); } }
             self.jobs = self.ctx.tessellate(out.shapes, out.pixels_per_point);
             for id in &out.textures_delta.free { paint.free_texture(id); }
+            // The renderer has applied every delta. egui checks that the
+            // consumer acknowledges them, including in debug builds.
+            out.textures_delta.clear();
         }
         self.screen = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: ppp };
         if let Some(v) = out.viewport_output.get(&egui::ViewportId::ROOT) {
@@ -267,9 +271,10 @@ impl App {
         if c != self.cursor && self.edge().is_none() { self.win.set_cursor_visible(c.is_some()); if let Some(i) = c { self.win.set_cursor(Cursor::Icon(i)); } self.cursor = c; }
         for c in out.platform_output.commands { if let egui::OutputCommand::CopyText(t) = c && let Some(el) = el { let _ = el.set_clipboard(DataTransferSendBuilder::new(t).with_type(TypeHint::Plaintext, |t: &String, _| Some(t.clone())).build()); } }
         let typing = out.platform_output.ime.map(|i| i.cursor_rect);
-        // Only text fields hold on to the keys, so that the space bar always plays.
-        // One that was only just given the focus shows its cursor from the next picture on.
-        if typing.is_none() && let Some(f) = self.ctx.memory(|m| m.focused()) { if had == Some(f) { self.ctx.memory_mut(|m| m.surrender_focus(f)); } else { self.fresh = true; self.win.request_redraw(); } }
+        // In the editor only text fields keep focus, so space always plays.
+        // Inside a modal, preserve button/menu focus for arrows, Tab, Enter and Escape.
+        // One that was only just given focus shows its cursor from the next picture on.
+        if typing.is_none() && !self.bar.modal_focus && !egui::Popup::is_any_open(&self.ctx) && let Some(f) = self.ctx.memory(|m| m.focused()) { if had == Some(f) { self.ctx.memory_mut(|m| m.surrender_focus(f)); } else { self.fresh = true; self.win.request_redraw(); } }
         self.typing(typing, ppp);
         let b = std::mem::take(&mut self.bar);
         self.bar = Win { maximized: b.maximized, full: b.full, ..Win::default() };

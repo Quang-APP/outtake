@@ -184,3 +184,122 @@ pub fn checks(p: &egui::Painter, r: Rect, size: f32) {
     let (nx, ny) = ((r.width() / size).ceil() as i32, (r.height() / size).ceil() as i32);
     for y in 0..ny { for x in 0..nx { if (x + y) & 1 == 0 { p.rect_filled(Rect::from_min_size(r.min + vec2(x as f32, y as f32) * size, Vec2::splat(size)), 0.0, b); } } }
 }
+
+/// A fixed-width choice list in a separate foreground layer. Never contributes
+/// to the layout of its anchor, even when there is not enough space below it.
+pub fn choice_popup<T: Copy + PartialEq>(from: &Response, selected: T, choices: &[(T, &str)]) -> Option<T> {
+    let ctx = &from.ctx;
+    let id = egui::Popup::default_response_id(from);
+    if !from.enabled() || !from.interact_rect.is_positive() {
+        egui::Popup::close_id(ctx, id);
+        return None;
+    }
+    let was_open = egui::Popup::is_id_open(ctx, id);
+    let arrow_open = !was_open && from.has_focus() && ctx.input_mut(|i| {
+        i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+    });
+    if !was_open && !from.clicked() && !arrow_open { return None; }
+    if (from.clicked() && !was_open) || arrow_open {
+        ctx.data_mut(|d| d.insert_temp(id.with("focus"), true));
+    }
+    let (align, width, height) = choice_geometry(ctx.content_rect(), from.rect, choices.len());
+    let mut popup = egui::Popup::from_toggle_button_response(from)
+        .kind(egui::PopupKind::Menu).align(align).align_alternatives(&[]).gap(4.0)
+        .width(width).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).frame(card());
+    if arrow_open { popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true))); }
+    let escape = was_open && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let response = popup.show(|ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing.y = 1.0;
+        let focus = !ui.is_sizing_pass() && ui.data_mut(|d| d.remove_temp::<bool>(id.with("focus"))).unwrap_or(false);
+        egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+            let mut picked = None;
+            for &(value, text) in choices {
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+                let on = value == selected;
+                if focus && on { resp.request_focus(); }
+                if resp.gained_focus() { resp.scroll_to_me(None); }
+                if resp.hovered() || resp.has_focus() || on {
+                    ui.painter().rect_filled(r, 7.0, if resp.hovered() || resp.has_focus() { HOVER } else { RAISED });
+                }
+                let g = ui.painter().layout_no_wrap(text.into(), font(13.0), TEXT);
+                ui.painter().with_clip_rect(r.intersect(ui.clip_rect())).galley(pos2(r.left() + 10.0, r.center().y - g.size().y * 0.5), g, TEXT);
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, text));
+                if resp.clicked() { picked = Some(value); ui.close(); }
+            }
+            picked
+        }).inner
+    });
+    if let Some(r) = &response {
+        if from.layer_id.order == r.response.layer_id.order { ctx.set_sublayer(from.layer_id, r.response.layer_id); }
+    }
+    let picked = response.and_then(|r| r.inner);
+    if escape || picked.is_some() { from.request_focus(); }
+    picked
+}
+
+fn choice_geometry(view: Rect, anchor: Rect, count: usize) -> (egui::RectAlign, f32, f32) {
+    // Frame: six-point margins plus one-point stroke each side.
+    let width = (anchor.width().min(view.width() - 8.0) - 14.0).max(1.0);
+    let content = (count as f32 * 31.0 - 1.0).max(0.0);
+    let below = (view.bottom() - anchor.bottom() - 20.0).max(0.0);
+    let above = (anchor.top() - view.top() - 20.0).max(0.0);
+    let down = below >= content || below >= above;
+    (if down { egui::RectAlign::BOTTOM_START } else { egui::RectAlign::TOP_START }, width,
+        content.min(if down { below } else { above }).max(1.0))
+}
+
+#[cfg(test)]
+mod choice_tests {
+    use super::*;
+    #[test]
+    fn chooser_open_close_preserves_parent_geometry() {
+        let ctx = egui::Context::default();
+        super::super::theme::setup(&ctx);
+        let surface = Rect::from_min_size(pos2(0.0, 0.0), vec2(850.0, 500.0));
+        let frame = |open: Option<bool>| {
+            let mut bounds = [Rect::NOTHING; 3];
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(surface), ..Default::default() }, |root| {
+                let ctx = root.ctx();
+                let area = egui::Area::new(egui::Id::unique("chooser-regression-dialog"))
+                    .order(egui::Order::Foreground).fixed_pos(pos2(100.0, 110.0)).fade_in(false)
+                    .show(ctx, |ui| {
+                        ui.set_width(340.0);
+                        let (_, trigger) = ui.allocate_exact_size(vec2(300.0, 28.0), Sense::click());
+                        bounds[0] = trigger.rect;
+                        let id = egui::Popup::default_response_id(&trigger);
+                        match open {
+                            Some(true) => egui::Popup::open_id(ctx, id),
+                            Some(false) => egui::Popup::close_id(ctx, id),
+                            None => {}
+                        }
+                        choice_popup(&trigger, 0, &[(0, "Codex"), (1, "Claude"), (2, "Cursor"), (3, "Copilot"), (4, "Other")]);
+                        let (footer, _) = ui.allocate_exact_size(vec2(300.0, 34.0), Sense::hover());
+                        bounds[1] = footer;
+                    });
+                bounds[2] = area.response.rect;
+            });
+            out.textures_delta.clear(); // This geometry-only test has no renderer.
+            bounds
+        };
+        frame(None); // native area sizing pass
+        let closed = frame(None);
+        frame(Some(true)); // native popup sizing pass
+        let opened = frame(None);
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert_eq!(closed, opened, "opening the chooser reflowed its parent");
+        let closed_again = frame(Some(false));
+        assert_eq!(closed, closed_again, "closing the chooser reflowed its parent");
+    }
+    #[test]
+    fn chooser_flips_and_scrolls_within_viewport() {
+        let view = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 500.0));
+        let top = Rect::from_min_size(pos2(200.0, 50.0), vec2(300.0, 28.0));
+        let bottom = top.translate(vec2(0.0, 380.0));
+        assert_eq!(choice_geometry(view, top, 5), (egui::RectAlign::BOTTOM_START, 286.0, 154.0));
+        assert_eq!(choice_geometry(view, bottom, 5), (egui::RectAlign::TOP_START, 286.0, 154.0));
+        let short = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 200.0));
+        let (_, w, h) = choice_geometry(short, top, 20);
+        assert!(w + 14.0 <= short.width() && h + 20.0 <= short.height());
+    }
+}

@@ -18,7 +18,6 @@ pub struct Setup {
     command: String,
     review: Option<Review>,
     reviewing: Option<Receiver<mcp::Result<Review>>>,
-    consent: bool,
     problem: Option<Error>,
     checking: Option<HealthTest>,
     health: Option<mcp::Result<Health>>,
@@ -33,17 +32,21 @@ impl Setup {
         Self {
             client, profile: mcp::profile(client), broker: mcp::locate_broker(),
             root: None, suggestion, spec: None, snippet: String::new(), command: String::new(),
-            review: None, reviewing: None, consent: false, problem: None, checking: None, health: None, applied: None, applying: None, manual: false, reveal_result: false,
+            review: None, reviewing: None, problem: None, checking: None, health: None, applied: None, applying: None, manual: false, reveal_result: false,
         }
     }
     pub fn applying(&self) -> bool { self.applying.is_some() }
+    pub(super) fn confirming(&self) -> bool { matches!(&self.review, Some(Review::Ready(_))) }
+    pub(super) fn configured(&self) -> bool { self.applied.is_some() || matches!(&self.review, Some(Review::Already { .. })) }
+    pub(super) fn pending(&self) -> bool { self.reviewing.is_some() || self.applying() }
+    pub(super) fn reveal_confirmation(&self) -> bool { self.confirming() && self.reveal_result }
     pub fn select_root(&mut self, path: PathBuf) {
         if self.applying() { return; }
         self.root = Some(path);
         self.reset();
     }
     fn reset(&mut self) {
-        self.review = None; self.reviewing = None; self.consent = false; self.problem = None; self.manual = self.client == Client::Generic; self.reveal_result = false;
+        self.review = None; self.reviewing = None; self.problem = None; self.manual = self.profile.target.is_none(); self.reveal_result = false;
         self.checking = None; self.health = None; self.applied = None;
         self.spec = None; self.snippet.clear(); self.command.clear();
         if let (Some(broker), Some(root)) = (&self.broker, &self.root) {
@@ -58,25 +61,25 @@ impl Setup {
             }
         }
     }
-    fn poll(&mut self, ui: &mut Ui) {
+    pub(super) fn poll(&mut self, ctx: &egui::Context, ed: &Editor) {
         if let Some(test) = &self.checking {
             if let Some(result) = test.poll() { self.checking = None; self.health = Some(result); }
-            else { ui.ctx().request_repaint_after(Duration::from_millis(200)); }
+            else { ctx.request_repaint_after(Duration::from_millis(200)); }
         }
         if let Some(rx) = &self.reviewing {
             match rx.try_recv() {
-                Ok(Ok(review)) => { self.reviewing = None; self.review = Some(review); self.reveal_result = true; }
+                Ok(Ok(review)) => { self.reviewing = None; let already = matches!(&review, Review::Already { .. }); self.review = Some(review); self.reveal_result = true; if already { self.start_health(ed); } }
                 Ok(Err(e)) => { self.reviewing = None; self.problem = Some(e); self.reveal_result = true; }
                 Err(TryRecvError::Disconnected) => { self.reviewing = None; self.problem = Some(Error::new("Configuration review ended unexpectedly.")); }
-                Err(TryRecvError::Empty) => ui.ctx().request_repaint_after(Duration::from_millis(200)),
+                Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)),
             }
         }
         if let Some(rx) = &self.applying {
             match rx.try_recv() {
-                Ok(Ok(applied)) => { self.applying = None; self.applied = Some(applied); self.reveal_result = true; }
+                Ok(Ok(applied)) => { self.applying = None; self.applied = Some(applied); self.reveal_result = true; self.start_health(ed); }
                 Ok(Err(e)) => { self.applying = None; self.problem = Some(e); self.reveal_result = true; }
                 Err(TryRecvError::Disconnected) => { self.applying = None; self.problem = Some(Error::new("Configuration write ended unexpectedly.")); }
-                Err(TryRecvError::Empty) => ui.ctx().request_repaint_after(Duration::from_millis(200)),
+                Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)),
             }
         }
     }
@@ -90,7 +93,7 @@ impl Setup {
         }
     }
     fn review(&mut self, ed: &Editor) {
-        self.review = None; self.applied = None; self.consent = false; self.problem = None;
+        self.review = None; self.applied = None; self.problem = None; self.checking = None; self.health = None;
         let (Some(path), Some(spec)) = (self.profile.target.clone(), self.spec.clone()) else { return };
         let (tx, rx) = std::sync::mpsc::channel();
         let wake = ed.st.wake.clone();
@@ -102,10 +105,10 @@ impl Setup {
             Err(e) => self.problem = Some(Error::detail("Could not start configuration review.", e)),
         }
     }
+    // Called only by the explicit Allow and connect footer action, after review.
     fn apply(&mut self, ed: &Editor) {
-        if !self.consent { return; }
         let Some(Review::Ready(plan)) = self.review.take() else { return };
-        self.consent = false; self.problem = None;
+        self.problem = None;
         let (tx, rx) = std::sync::mpsc::channel();
         let wake = ed.st.wake.clone();
         match std::thread::Builder::new().name("outtake-mcp-config".into()).spawn(move || {
@@ -121,7 +124,7 @@ fn color(ui: &mut Ui, text: impl Into<String>, c: egui::Color32) {
     ui.label(RichText::new(text.into()).font(font(12.0)).color(c));
 }
 fn path(ui: &mut Ui, p: &Path) {
-    ui.label(RichText::new(p.to_string_lossy()).font(mono(11.5)).color(DIM));
+    ui.add(egui::Label::new(RichText::new(p.to_string_lossy()).font(mono(11.5)).color(DIM)).wrap().selectable(true));
 }
 fn error(ui: &mut Ui, e: &Error) {
     color(ui, tr(e.kind), WARN);
@@ -142,24 +145,78 @@ fn client_name(c: Client) -> &'static str {
     }
 }
 
+fn health_status(ui: &mut Ui, ed: &Editor, s: &mut Setup) {
+    if s.checking.is_some() {
+        ui.horizontal(|ui| { ui.spinner(); note(ui, tr("Testing connection…")); });
+    }
+    if let Some(Ok(h)) = &s.health {
+        color(ui, format!("{} · {} {} · {} ms", tr("Server test passed"), h.tools, tr("tools"), h.elapsed_ms), GOOD);
+        note(ui, &format!("Outtake v{} · {}", h.version, tr("Server stopped")));
+        if !h.media_present { color(ui, tr("Native media worker missing; rendering is unavailable"), WARN); }
+    } else if let Some(Err(e)) = &s.health {
+        error(ui, e);
+        if button(ui, Some(ACTIVITY), tr("Test connection"), false).clicked() { s.start_health(ed); }
+    }
+}
 pub fn show(ui: &mut Ui, ed: &mut Editor, s: &mut Setup, w: f32) {
-    s.poll(ui);
+    if let Some(Review::Ready(plan)) = &s.review {
+        // A dedicated confirmation page within the same stable shell. No write
+        // has happened, and the footer provides one explicit consent action.
+        title(ui, tr("Confirm AI connection"));
+        note(ui, client_name(s.client));
+        ui.add_space(6.0);
+        title(ui, tr("Configuration"));
+        note(ui, match plan.change { Change::Create => tr("Create a new configuration"), Change::Add => tr("Add the Outtake entry"), Change::Update => tr("Update the Outtake entry") });
+        path(ui, &plan.path);
+        ui.add_space(6.0);
+        title(ui, tr("Project folder"));
+        if let Some(root) = &s.root { path(ui, root); }
+        note(ui, tr("The AI may read and edit files inside this folder."));
+        if let Some(old) = &plan.previous_root { note(ui, tr("Previous project folder")); path(ui, Path::new(old)); }
+        note(ui, tr("Close the client first. Other settings stay intact; an existing file is backed up."));
+        s.reveal_result = false;
+        return;
+    }
+
+    if s.pending() {
+        // Progress is a page replacement, not an expanding form.
+        ui.horizontal(|ui| {
+            ui.spinner();
+            title(ui, if s.applying() { tr("Writing configuration…") } else { tr("Reviewing configuration…") });
+        });
+        if let Some(target) = &s.profile.target { path(ui, target); }
+        if let Some(root) = &s.root { note(ui, tr("Project folder")); path(ui, root); }
+        return;
+    }
+    if s.configured() {
+        title(ui, tr("Configuration saved"));
+        color(ui, tr("Configured — restart AI client if open."), GOOD);
+        note(ui, client_name(s.client));
+        if let Some(Review::Already { path: target }) = &s.review {
+            note(ui, tr("Already configured for this folder"));
+            path(ui, target);
+        }
+        if let Some(a) = &s.applied {
+            path(ui, &a.path);
+            if let Some(backup) = &a.backup { note(ui, tr("Backup")); path(ui, backup); }
+        }
+        if let Some(root) = &s.root { note(ui, tr("Project folder")); path(ui, root); }
+        ui.add_space(6.0);
+        health_status(ui, ed, s);
+        note(ui, tr("The client starts MCP when needed."));
+        s.reveal_result = false;
+        return;
+    }
     ui.add_enabled_ui(!s.applying(), |ui| {
         title(ui, tr("AI client"));
         let resp = settings_field(ui, LINK, client_name(s.client), DOWN, w);
-        popup(&resp, w - 20.0, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            for client in Client::ALL {
-                if item_on(ui, None, client_name(client), "", s.client == client).clicked() {
-                    if s.client != client {
-                        s.client = client;
-                        s.profile = mcp::profile(client);
-                        s.reset();
-                    }
-                    ui.close();
-                }
+        if let Some(client) = choice_popup(&resp, s.client, &Client::ALL.map(|c| (c, client_name(c)))) {
+            if s.client != client {
+                s.client = client;
+                s.profile = mcp::profile(client);
+                s.reset();
             }
-        });
+        }
         if s.client == Client::Codex { note(ui, tr("Local Codex CLI or desktop app, not the ChatGPT website.")); }
         if !s.profile.detected && s.client.can_configure() { note(ui, tr("Client not found. You can still set it up.")); }
         ui.add_space(6.0);
@@ -170,61 +227,22 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, s: &mut Setup, w: f32) {
             if button(ui, None, tr("Use current project folder"), false).clicked() { s.select_root(p); }
         }
         note(ui, tr("The AI may read and edit files inside this folder."));
+        if s.root.is_none() { note(ui, tr("Choose a project folder to enable connection.")); }
         ui.add_space(6.0);
-        title(ui, tr("Connection"));
         if s.broker.is_none() {
             color(ui, tr("The Outtake MCP executable is missing."), WARN);
             note(ui, tr("Install the full Outtake package to use MCP."));
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled_ui(s.spec.is_some() && s.checking.is_none(), |ui| button(ui, Some(ACTIVITY), tr("Test connection"), false)).inner.clicked() { s.start_health(ed); }
-                if s.checking.is_some() {
-                    ui.spinner();
-                    if button(ui, None, tr("Cancel"), false).clicked() { s.checking = None; }
-                }
-            });
-            if let Some(Ok(h)) = &s.health {
-                color(ui, format!("{} · {} {} · {} ms", tr("Server test passed"), h.tools, tr("tools"), h.elapsed_ms), GOOD);
-                note(ui, &format!("Outtake v{} · {}", h.version, tr("Server stopped")));
-                if !h.media_present { color(ui, tr("Native media worker missing; rendering is unavailable"), WARN); }
-            } else if let Some(Err(e)) = &s.health { error(ui, e); }
         }
-        ui.add_space(6.0);
-        title(ui, tr("Configuration"));
-        if s.profile.target.is_some() {
-            if ui.add_enabled_ui(s.spec.is_some() && s.reviewing.is_none(), |ui| button(ui, Some(SETTINGS), tr("Review configuration"), false)).inner.clicked() { s.review(ed); }
-            if s.reviewing.is_some() { ui.horizontal(|ui| { ui.spinner(); note(ui, tr("Reviewing configuration…")); }); }
-        } else if s.client.can_configure() {
-            note(ui, tr("Configuration location not found. Copy it manually."));
-        }
-        if let Some(Review::Already { .. }) = &s.review { color(ui, tr("Already configured for this folder"), GOOD); }
-        let mut apply = false;
-        if let Some(Review::Ready(plan)) = &s.review {
-            rule(ui);
-            title(ui, match plan.change { Change::Create => tr("Create a new configuration"), Change::Add => tr("Add the Outtake entry"), Change::Update => tr("Update the Outtake entry") });
-            path(ui, &plan.path);
-            if let Some(root) = &s.root { note(ui, tr("Project folder")); path(ui, root); }
-            if let Some(old) = &plan.previous_root { note(ui, tr("Previous project folder")); path(ui, Path::new(old)); }
-            note(ui, tr("Close the client first. Other settings stay intact; an existing file is backed up."));
-            toggle(ui, &mut s.consent, tr("Allow writing this Outtake entry"));
-            apply = ui.add_enabled_ui(s.consent, |ui| button(ui, None, tr("Apply configuration"), true)).inner.clicked();
-        }
-        if apply { s.apply(ed); }
-        if let Some(a) = &s.applied {
-            color(ui, tr("Configuration saved"), GOOD);
-            path(ui, &a.path);
-            if let Some(backup) = &a.backup { note(ui, tr("Backup")); path(ui, backup); }
-            note(ui, tr("Restart your client and ask it to list Outtake tools."));
-        }
+        health_status(ui, ed, s);
         if let Some(e) = &s.problem { error(ui, e); }
-        if s.reveal_result {
-            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
-            s.reveal_result = false;
-        }
+        s.reveal_result = false;
+        if s.profile.target.is_none() && s.client.can_configure() { note(ui, tr("Configuration location not found. Copy it manually.")); }
         if s.applied.is_none() && s.spec.is_some() { note(ui, tr("The client starts MCP when needed.")); }
         if s.spec.is_some() {
             if settings_field(ui, COPY, tr("Manual configuration"), if s.manual { UP } else { DOWN }, w).clicked() { s.manual = !s.manual; }
             if s.manual {
+                if ui.add_enabled_ui(s.checking.is_none(), |ui| button(ui, Some(ACTIVITY), tr("Test connection"), false)).inner.clicked() { s.start_health(ed); }
+                if s.checking.is_some() && button(ui, None, tr("Cancel"), false).clicked() { s.checking = None; }
                 if let Some(target) = &s.profile.target { path(ui, target); }
                 if let Some(broker) = &s.broker { note(ui, tr("Server executable")); path(ui, broker); }
                 if s.health.as_ref().is_some_and(|h| h.as_ref().is_ok_and(|h| h.media_present)) { note(ui, tr("Native media worker found")); }
@@ -238,5 +256,38 @@ pub fn show(ui: &mut Ui, ed: &mut Editor, s: &mut Setup, w: f32) {
             }
         }
     });
-    if s.applying() { ui.horizontal(|ui| { ui.spinner(); note(ui, tr("Writing configuration…")); }); }
+}
+
+/// The primary action is always visible in the stationary modal footer.
+/// A successful write and an already-matching config only start a short local
+/// handshake. Neither silently starts nor claims to connect the AI client.
+pub fn footer(ui: &mut Ui, ed: &mut Editor, s: &mut Setup) -> bool {
+    // Keep the primary action and secondary action in the same slots even
+    // when the page replaces its contents with review or progress.
+    const PRIMARY: Option<f32> = Some(174.0);
+    const SECONDARY: Option<f32> = Some(106.0);
+    if s.confirming() {
+        if button_w(ui, None, tr("Allow and connect"), true, PRIMARY).clicked() { s.apply(ed); }
+        else if button_w(ui, None, tr("Cancel"), false, SECONDARY).clicked() {
+            s.review = None;
+            s.reveal_result = false;
+        }
+        return false;
+    }
+    let configured = s.configured();
+    let automatic = s.profile.target.is_some();
+    let busy = s.applying() || s.reviewing.is_some();
+    let done = if automatic && !configured {
+        if ui.add_enabled_ui(!busy && s.spec.is_some(), |ui| button_w(ui, Some(LINK), tr("Connect to AI"), true, PRIMARY)).inner.clicked() {
+            s.review(ed);
+        }
+        ui.add_enabled_ui(!s.applying(), |ui| button_w(ui, None, tr("Done"), false, SECONDARY)).inner.clicked()
+    } else {
+        ui.add_enabled_ui(!s.applying(), |ui| button_w(ui, None, tr("Done"), true, PRIMARY)).inner.clicked()
+    };
+    if ui.add_enabled_ui(!s.applying(), |ui| button_w(ui, Some(LEFT), tr("Settings"), false, SECONDARY)).inner.clicked() {
+        ed.dialog = Some(Dialog::Settings);
+    }
+    if configured && button_w(ui, None, tr("Change"), false, SECONDARY).clicked() { s.reset(); }
+    done
 }

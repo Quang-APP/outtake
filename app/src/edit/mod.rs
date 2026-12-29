@@ -563,6 +563,7 @@ impl Face for Editor {
         code::show(&ctx, self, full);
         self.toast(&ctx, full);
         dialogs::show(&ctx, self, full);
+        win.modal_focus = self.dialog.is_some();
         self.finished();
         if !ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) { self.look.free(); self.line.free(); }
         if !win.maximized && !win.full { ctx.layer_painter(egui::LayerId::new(Order::Foreground, Eid::unique("edge"))).rect_stroke(full, 12.0, egui::Stroke::new(1.0, LINE.lerp_to_gamma(egui::Color32::WHITE, 0.08)), egui::StrokeKind::Inside); }
