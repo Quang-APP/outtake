@@ -21,10 +21,15 @@ fn main() {
     r.tell(Do::End);
     std::thread::sleep(std::time::Duration::from_millis(1800));
     println!("{:?}", r.take_done().iter().map(|d| (&d.path, d.moment, d.waves.len())).collect::<Vec<_>>());
-    let (mut u, mut m) = unsafe { (std::mem::zeroed::<libc::rusage>(), 0) };
-    unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u); }
-    m += u.ru_maxrss;
-    println!("cpu {:.2} s, {} MB", (u.ru_utime.tv_sec + u.ru_stime.tv_sec) as f64 + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) as f64 / 1e6, m / 1024);
+    #[cfg(target_os = "linux")]
+    {
+        let mut u = unsafe { std::mem::zeroed::<libc::rusage>() };
+        if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) } == 0 {
+            println!("cpu {:.2} s, {} MB", (u.ru_utime.tv_sec + u.ru_stime.tv_sec) as f64 + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) as f64 / 1e6, u.ru_maxrss / 1024);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    println!("elapsed {:.2} s (Linux-only CPU/RSS diagnostics unavailable)", t.elapsed().as_secs_f64());
     drop(r);
     for l in run::LOG.lock().unwrap().iter() { println!("  {l}"); }
 }

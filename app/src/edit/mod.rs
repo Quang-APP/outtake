@@ -49,7 +49,7 @@ pub struct Toast { pub text: String, pub bad: bool, pub since: Instant, pub open
 
 pub struct Open { pub p: Arc<Project>, pub path: Option<PathBuf>, pub saved: Arc<Project>, pub saved_disk: Option<u64>, pub undo: Vec<Step>, pub redo: Vec<Step> }
 pub struct Editor {
-    pub st: Stage, pub set: Settings, saved_set: Settings, set_at: Instant, pub open: Option<Open>, pub player: Player, pub comp: Comp, pub feed: Feed, pub strips: Strips, pub tiles: tiles::Tiles,
+    pub st: Stage, pub set: Settings, saved_set: Settings, set_error: Option<Instant>, pub open: Option<Open>, pub player: Player, pub comp: Comp, pub feed: Feed, pub strips: Strips, pub tiles: tiles::Tiles,
     pub t: T, pub sel: Vec<Id>, pub spot: Spot, /// The keys that are chosen: clip and time counted from its start.
     pub keys: Vec<(Id, T)>, pub aim: Option<Aim>, pub tab: Option<Tab>, pub line: timeline::Line, pub look: preview::View, pub carry: Option<library::Carry>,
     pub clip_board: Vec<(Id, Clip)>, pub fx_board: Option<Clip>, last: Option<(u64, Instant)>, held: bool, jumped: bool,
@@ -93,7 +93,7 @@ impl Editor {
         diary::wake(move || w3());
         tests_of_faults(&st);
         let mut e = Editor {
-            comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
+            comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_error: None, open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
             kept: true, follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, generation: 0, import_cancel:Arc::new(std::sync::atomic::AtomicBool::new(false)), picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], retired_jobs:vec![], mine: mine::load(), st,
         };
         if !diary::before(&store::alive).is_empty() { e.fail(tr("Last time the app stopped by itself. The details can be copied and sent to whoever can help.")); }
@@ -279,6 +279,18 @@ impl Editor {
 
     // ---- files ----
 
+    fn persist_settings(&mut self, force: bool) {
+        if self.set == self.saved_set { return; }
+        if !force && self.set_error.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) { return; }
+        match self.set.save_changes(&self.saved_set) {
+            Ok(()) => { self.saved_set = self.set.clone(); self.set_error = None; }
+            Err(e) => {
+                diary::line(&format!("could not save settings: {e}"));
+                if self.set_error.is_none() { self.say(tr("Settings couldn't be saved. Check that the settings folder is writable."), true); }
+                self.set_error = Some(Instant::now());
+            }
+        }
+    }
     pub fn say(&mut self, s: impl Into<String>, bad: bool) { let text = s.into(); self.toasts.retain(|t| t.text != text); self.toasts.push(Toast { text, bad, since: Instant::now(), open: None, fault: false }); if self.toasts.len() > 4 { self.toasts.remove(0); } }
     /// Something didn't work that should have.
     pub fn fail(&mut self, s: impl Into<String>) { let s = s.into(); diary::line(&format!("told: {s}")); self.say(s, true); if let Some(t) = self.toasts.last_mut() { t.fault = true; } }
@@ -596,6 +608,8 @@ impl Face for Editor {
         dialogs::show(&ctx, self, full);
         win.modal_focus = self.dialog.is_some();
         self.finished();
+        // Persist completed user interactions immediately, without writing on every drag frame.
+        if !self.held { self.persist_settings(false); }
         if !ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) { self.look.free(); self.line.free(); }
         if !win.maximized && !win.full { ctx.layer_painter(egui::LayerId::new(Order::Foreground, Eid::unique("edge"))).rect_stroke(full, 12.0, egui::Stroke::new(1.0, LINE.lerp_to_gamma(egui::Color32::WHITE, 0.08)), egui::StrokeKind::Inside); }
         if self.player.playing() { let f = self.p().fps; let t = self.t; let left = (f.time(f.frame(t) + 1) - t) as f64 / SEC as f64 / self.player.rate().abs().max(0.1); ctx.request_repaint_after(Duration::from_secs_f64(left.clamp(0.001, 0.05))); }
@@ -604,7 +618,7 @@ impl Face for Editor {
     fn tick(&mut self) -> Option<Duration> {
         self.player.rest();
         let _ = self.st.gpu.device.poll(wgpu::PollType::Poll);
-        if self.set != self.saved_set && self.set_at.elapsed().as_secs() >= 2 { self.set.save(); self.saved_set = self.set.clone(); self.set_at = Instant::now(); }
+        if !self.held { self.persist_settings(false); }
         // Unsaved work is put aside a few seconds after a change.
         if self.aside.elapsed().as_secs() >= 4 && self.dirty() { self.aside = Instant::now(); let o = self.open.as_ref().unwrap(); if self.aside_p.as_ref().is_none_or(|p| !Arc::ptr_eq(p, &o.p)) { let kept = store::put_aside(&o.p, o.path.as_deref()); self.aside_p = Some(o.p.clone()); if !kept && self.kept { self.fail(tr("Your unsaved work can't be kept safe right now: the disk is full or can't be written.")); } self.kept = kept; } }
         Some(Duration::from_millis(if self.dirty() || self.set != self.saved_set { 1500 } else { 8000 }))
@@ -617,7 +631,7 @@ impl Face for Editor {
     fn close(&mut self) -> bool { self.next(After::Quit); self.quit }
     fn done(&self) -> bool { self.quit }
     fn rescue(&mut self) { if self.dirty() && let Some(o) = &self.open { store::put_aside(&o.p, o.path.as_deref()); } }
-    fn bye(&mut self, size: egui::Vec2, maximized: bool) { self.player.stop(); if !maximized { self.set.window = Some([size.x, size.y]); } self.set.maximized = maximized; self.set.save(); if !self.dirty() { store::all_good(); } for j in &self.jobs { j.stop(); } for j in &mut self.jobs { let _ = j.join(); } for j in &mut self.retired_jobs { j.stop(); let _=j.join(); } if let Some((_, mut j)) = self.light.take() { j.stop(); let _ = j.join(); } }
+    fn bye(&mut self, size: egui::Vec2, maximized: bool) { self.player.stop(); if !maximized { self.set.window = Some([size.x, size.y]); } self.set.maximized = maximized; self.persist_settings(true); if !self.dirty() { store::all_good(); } for j in &self.jobs { j.stop(); } for j in &mut self.jobs { let _ = j.join(); } for j in &mut self.retired_jobs { j.stop(); let _=j.join(); } if let Some((_, mut j)) = self.light.take() { j.stop(); let _ = j.join(); } }
     fn zoom(&self) -> f32 { if self.set.large { 1.2 } else { 1.0 } }
 }
 

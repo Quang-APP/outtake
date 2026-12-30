@@ -5,8 +5,12 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{path::{Path, PathBuf}, sync::atomic::{AtomicU64, Ordering}};
 
 pub const EXT: &str = "outtake";
-fn home() -> PathBuf { std::env::var_os("HOME").map_or(PathBuf::from("."), PathBuf::from) }
-fn var(k: &str) -> Option<PathBuf> { std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from) }
+fn home() -> PathBuf {
+    #[allow(deprecated)]
+    var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).or_else(|| std::env::home_dir().filter(|p| p.is_absolute())).unwrap_or_else(|| PathBuf::from("."))
+}
+fn absolute(v: Option<std::ffi::OsString>) -> Option<PathBuf> { v.map(PathBuf::from).filter(|p| p.is_absolute()) }
+fn var(k: &str) -> Option<PathBuf> { absolute(std::env::var_os(k)) }
 /// Settings, recents and what is kept for emergencies.
 pub fn data() -> PathBuf { let d = var("OUTTAKE_DATA").unwrap_or_else(|| if cfg!(windows) { var("APPDATA").unwrap_or_else(home).join("Outtake") } else { var("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share")).join("outtake") }); let _ = std::fs::create_dir_all(&d); d }
 /// What can be made again at any time.
@@ -199,4 +203,16 @@ pub fn room(p: &Path) -> Option<u64> {
     let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
     let (mut a, mut b, mut c) = (0, 0, 0);
     unsafe { (GetDiskFreeSpaceExW(w.as_ptr(), &mut a, &mut b, &mut c) != 0).then_some(a) }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+    #[test] fn only_absolute_environment_directories_are_accepted() {
+        assert!(absolute(None).is_none());
+        assert!(absolute(Some("".into())).is_none());
+        assert!(absolute(Some("relative".into())).is_none());
+        assert!(absolute(Some("../relative".into())).is_none());
+        assert_eq!(absolute(Some(std::env::temp_dir().into_os_string())),Some(std::env::temp_dir()));
+    }
 }

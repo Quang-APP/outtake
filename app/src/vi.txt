@@ -2793,3 +2793,7 @@ Dừng và thoát
 
 The original recovery file has been retained
 Tệp phục hồi ban đầu vẫn được giữ lại
+
+
+Settings couldn't be saved. Check that the settings folder is writable.
+Không thể lưu cài đặt. Hãy kiểm tra quyền ghi vào thư mục cài đặt.

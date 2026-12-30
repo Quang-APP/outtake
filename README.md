@@ -13,6 +13,6 @@ A native Rust video editor and screen recorder for Linux and Windows.
 - Generate local subtitles, remove pauses and reframe for vertical video.
 - Connect local AI agents through on-demand MCP.
 
-**Linux:** Extract the release and run `./install.sh` (no sudo).
+**Linux:** Extract the release and run `./install.sh` (no sudo). Requires Vulkan; X11 also needs `libxkbcommon-x11-0` and `libxcb-xkb1`.
 
 [MIT license](LICENSES.txt)

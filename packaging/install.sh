@@ -6,6 +6,9 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 bin="$HOME/.local/bin"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
+# The XDG specification ignores relative directories. Using one here would
+# install the launcher into whichever directory the installer was run from.
+case "$data" in /*) ;; *) data="$HOME/.local/share" ;; esac
 lib="$HOME/.local/lib"
 home="$lib/outtake"
 versions="$lib/outtake-versions"
@@ -167,6 +170,9 @@ missing=$(ldd "$home/outtake" 2>/dev/null | awk '/not found/{print $1}')
 [ -z "$missing" ] || echo "These libraries are missing: $missing"
 if ! ldconfig -p 2>/dev/null | grep -q libvulkan.so.1; then
     echo "Vulkan is missing. On Ubuntu or Zorin: sudo apt install libvulkan1 mesa-vulkan-drivers"
+fi
+if ! ldconfig -p 2>/dev/null | grep -q 'libxkbcommon-x11\.so'; then
+    echo "X11 keyboard support is missing. On Ubuntu or Zorin: sudo apt install libxkbcommon-x11-0 libxcb-xkb1"
 fi
 echo "Outtake is installed. Open it from the app menu, or run: $home/outtake"
 echo "Older managed payloads are retained so a running editor/MCP can finish safely. To clear them, close Outtake and its MCP client, uninstall with --remove, then install the current bundle. Projects and settings stay."

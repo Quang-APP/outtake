@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers patchelf libxkbcommon-dev libx11-dev libwayland-dev mesa-vulkan-drivers xvfb xdotool imagemagick x11-utils ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers patchelf libxkbcommon-dev libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb1 libxcb-xkb1 libxcb-xinput0 libxcb-randr0 libxcb-shm0 libxcb-xfixes0 libxcb-render0 libx11-dev libwayland-dev mesa-vulkan-drivers xvfb xdotool imagemagick x11-utils ffmpeg
       - uses: actions/cache@v4
         id: ffmpeg
         with:
@@ -89,6 +89,7 @@ jobs:
         run: |
           export HOME="$RUNNER_TEMP/outtake-home" XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg" LP_NUM_THREADS=2
           xvfb-run -a -s '-screen 0 1360x850x24' bash tools/visual-smoke.sh "$HOME/.local/bin/outtake" "$HOME/.local/bin/outtake-mcp" "$RUNNER_TEMP/outtake-ui"
+          xvfb-run -a -s '-screen 0 1360x850x24' bash tools/preferences-smoke.sh "$RUNNER_TEMP"/outtake-release/outtake-* "$RUNNER_TEMP/outtake-settings-ui"
       - uses: actions/upload-artifact@v4
         with:
           name: outtake-native-ui-qa
@@ -96,6 +97,8 @@ jobs:
             ${{ runner.temp }}/outtake-ui/*.png
             ${{ runner.temp }}/outtake-ui/window-properties.txt
             ${{ runner.temp }}/outtake-ui/native.log
+            ${{ runner.temp }}/outtake-settings-ui/*.png
+            ${{ runner.temp }}/outtake-settings-ui/native.log
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
