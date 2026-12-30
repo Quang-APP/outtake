@@ -43,14 +43,21 @@ impl Staging {
         }
         Err(std::io::Error::other("Could not reserve an output staging directory"))
     }
+    fn sync_staged(&self) -> std::io::Result<()> {
+        // Windows FlushFileBuffers requires GENERIC_WRITE. File::open is
+        // read-only even for our own freshly rendered file. Open only this
+        // private staging file without creating or truncating it, keep the
+        // durability check, and close the handle before the atomic move.
+        std::fs::OpenOptions::new().write(true).open(&self.file)?.sync_all()
+    }
     pub fn publish_new(&self, path: &Path) -> std::io::Result<()> {
-        std::fs::File::open(&self.file)?.sync_all()?;
+        self.sync_staged()?;
         // Publish atomically without replacing another job or user file.
         // Same-filesystem staging makes this possible.
         publish_new(&self.file, path)?;
         sync_parent(path)
     }
-    pub fn replace(&self, path:&Path)->std::io::Result<()> { std::fs::File::open(&self.file)?.sync_all()?; std::fs::rename(&self.file,path)?; sync_parent(path) }
+    pub fn replace(&self, path:&Path)->std::io::Result<()> { self.sync_staged()?; std::fs::rename(&self.file,path)?; sync_parent(path) }
 }
 impl Drop for Staging { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); } }
 // Use an atomic no-replace rename on platforms that support it. This also
@@ -208,6 +215,38 @@ pub fn room(p: &Path) -> Option<u64> {
 #[cfg(test)]
 mod path_tests {
     use super::*;
+    #[test] fn staging_durable_publish_and_replace() {
+        let fresh = std::env::temp_dir().join(format!("outtake-stage-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&fresh).unwrap();
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
+        let _cleanup = Cleanup(fresh.clone());
+        let destination = fresh.join("render.png");
+        let first = Staging::new(&destination).unwrap();
+        std::fs::write(&first.file, b"first complete render").unwrap();
+        #[cfg(windows)] {
+            // The old publishing code used exactly this read-only handle.
+            let e = std::fs::File::open(&first.file).unwrap().sync_all().unwrap_err();
+            assert_eq!(e.raw_os_error(), Some(5), "{e}");
+            println!("Windows regression reproduced: read-only FlushFileBuffers returned {e}");
+        }
+        first.publish_new(&destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"first complete render");
+        let first_dir = first.dir.clone();
+        drop(first);
+        assert!(!first_dir.exists());
+
+        let second = Staging::new(&destination).unwrap();
+        std::fs::write(&second.file, b"second complete render").unwrap();
+        assert!(second.publish_new(&destination).is_err(), "must not overwrite an existing output");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"first complete render");
+        assert_eq!(std::fs::read(&second.file).unwrap(), b"second complete render");
+        second.replace(&destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"second complete render");
+        let second_dir = second.dir.clone();
+        drop(second);
+        assert!(!second_dir.exists());
+    }
     #[test] fn only_absolute_environment_directories_are_accepted() {
         assert!(absolute(None).is_none());
         assert!(absolute(Some("".into())).is_none());

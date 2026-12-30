@@ -85,6 +85,17 @@ jobs:
       - run: cargo check --locked --workspace --all-targets --features outtake-mcp/media --target x86_64-pc-windows-msvc
       - name: Build the actual native Windows release binaries
         run: cargo build --locked --release -p outtake -p outtake-mcp --features outtake-mcp/media --target x86_64-pc-windows-msvc
+      - name: Native Windows durable staging regression
+        shell: pwsh
+        run: |
+          # Release-test the real staging implementation against the audited
+          # FFmpeg DLLs. The test reproduces read-only FlushFileBuffers error 5
+          # and verifies the corrected no-overwrite and replacement paths.
+          $env:PATH = "$(Resolve-Path windows-media);$env:PATH"
+          $results = cargo test --locked --release -p outtake-engine --lib --target x86_64-pc-windows-msvc store::path_tests::staging_durable_publish_and_replace -- --exact --nocapture
+          $resultCode = $LASTEXITCODE
+          $results | Write-Host
+          if ($resultCode -ne 0 -or -not ($results -match 'Windows regression reproduced: read-only FlushFileBuffers returned')) { throw 'Native Windows staging regression failed or was not run' }
       - name: Native release broker before packaging
         shell: pwsh
         run: |
