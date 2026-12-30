@@ -19,25 +19,12 @@ jobs:
       - run: cargo build --release --locked -p outtake-mcp
       - run: python3 crates/mcp/tests/stdio_smoke.py target/release/outtake-mcp
       - run: python3 -m venv sdk-env && sdk-env/bin/pip install mcp==1.29.0 && sdk-env/bin/python crates/mcp/tests/sdk_smoke.py target/release/outtake-mcp
-  windows-check:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --locked --workspace --all-targets --features outtake-mcp/media
-      - run: cargo build --locked -p outtake-mcp
-      - run: python crates/mcp/tests/stdio_smoke.py target/debug/outtake-mcp.exe
-  windows-package:
+  windows-media:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
-      - run: sudo apt-get update && sudo apt-get install -y mingw-w64 libz-mingw-w64-dev nsis nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers
+      - run: sudo apt-get update && sudo apt-get install -y mingw-w64 libz-mingw-w64-dev nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers
       - uses: actions/cache@v4
         id: ffmpeg
         with:
@@ -54,10 +41,113 @@ jobs:
         run: bash tools/hear.sh windows
         env:
           JOBS: 2
+      - name: Audit pinned media DLLs and their compiler runtimes
+        run: |
+          mkdir -p windows-media/hear
+          cp vendor/ffmpeg/windows/bin/*.dll windows-media/
+          cp vendor/hear/windows/* windows-media/hear/
+          test -s windows-media/hear/outtake-hear.exe
+          python3 packaging/windows-runtime.py windows-media "$RUNNER_TEMP/media-files.nsh"
+          (cd windows-media; find . -type f \( -name '*.dll' -o -name '*.exe' \) -printf '%P\0' | sort -z | xargs -0 sha256sum > native-media-sha256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outtake-windows-media
+          path: windows-media/
+          if-no-files-found: error
+  windows-check:
+    needs: [windows-media]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # Only target code gets the static CRT; host proc macros remain native DLLs.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: outtake-windows-media
+          path: windows-media
+      - name: Verify media artifact bytes before native linking
+        shell: pwsh
+        run: |
+          foreach ($line in Get-Content windows-media/native-media-sha256.txt) {
+            if ($line -notmatch '^([a-fA-F0-9]{64})  ([A-Za-z0-9._+/-]+)$') { throw "Invalid media hash record: $line" }
+            $hash = $Matches[1]; $relative = $Matches[2]
+            if ($relative -match '(^/|(^|/)\.\.(/|$))') { throw "Invalid media path $relative" }
+            if ((Get-FileHash (Join-Path windows-media $relative) -Algorithm SHA256).Hash -ne $hash) { throw "Changed media DLL/EXE: $relative" }
+          }
+      - name: Generate native MSVC import libraries from shipped FFmpeg exports
+        run: python packaging/windows-msvc-imports.py windows-media vendor/ffmpeg/windows/lib
       - uses: Swatinem/rust-cache@v2
         with:
-          key: windows-gnu-release
-      - run: bash packaging/windows.sh
+          key: windows-msvc-static-release
+      - run: cargo check --locked --workspace --all-targets --features outtake-mcp/media --target x86_64-pc-windows-msvc
+      - name: Build the actual native Windows release binaries
+        run: cargo build --locked --release -p outtake -p outtake-mcp --features outtake-mcp/media --target x86_64-pc-windows-msvc
+      - name: Native release broker before packaging
+        shell: pwsh
+        run: |
+          $src = 'target/x86_64-pc-windows-msvc/release'
+          $alone = Join-Path $env:RUNNER_TEMP 'outtake-release-broker'
+          New-Item -ItemType Directory -Force $alone | Out-Null
+          Copy-Item "$src/outtake-mcp.exe" $alone
+          @'
+          import pathlib,subprocess,sys,tomllib
+          expected=tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+          p=subprocess.run([sys.argv[1],"--version"],capture_output=True,text=True,encoding="utf-8",timeout=30)
+          print(f"native MSVC release broker status=0x{p.returncode & 0xffffffff:08X}, stdout={p.stdout!r}, stderr={p.stderr!r}")
+          assert p.returncode==0 and p.stdout.strip()=="outtake-mcp "+expected
+          '@ | python - "$alone/outtake-mcp.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Native MSVC release broker failed to start' }
+          python crates/mcp/tests/stdio_smoke.py "$alone/outtake-mcp.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Native release broker stdio smoke failed' }
+      - name: Native release media worker before packaging
+        shell: pwsh
+        run: |
+          $src = 'target/x86_64-pc-windows-msvc/release'
+          $stage = Join-Path $env:RUNNER_TEMP 'outtake-release-native'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item windows-media/* $stage -Recurse
+          Copy-Item "$src/outtake.exe","$src/outtake-mcp.exe","$src/outtake-mcp-media.exe" $stage
+          python crates/mcp/tests/stdio_smoke.py "$stage/outtake-mcp.exe" --media --film
+          if ($LASTEXITCODE -ne 0) { throw 'Native release media worker smoke failed' }
+          python crates/mcp/tests/hardening.py "$stage/outtake-mcp.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Native release strict media worker smoke failed' }
+      - name: Hash the exact tested native binaries
+        shell: pwsh
+        run: |
+          $src = 'target/x86_64-pc-windows-msvc/release'
+          $rows = foreach ($name in @('outtake.exe','outtake-mcp.exe','outtake-mcp-media.exe')) {
+            "$((Get-FileHash (Join-Path $src $name) -Algorithm SHA256).Hash.ToLowerInvariant())  $name"
+          }
+          $rows | Set-Content (Join-Path $src 'native-rust-sha256.txt') -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outtake-windows-rust
+          path: |
+            target/x86_64-pc-windows-msvc/release/outtake.exe
+            target/x86_64-pc-windows-msvc/release/outtake-mcp.exe
+            target/x86_64-pc-windows-msvc/release/outtake-mcp-media.exe
+            target/x86_64-pc-windows-msvc/release/native-rust-sha256.txt
+          if-no-files-found: error
+  windows-package:
+    needs: [windows-media, windows-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y mingw-w64 libz-mingw-w64-dev nsis
+      - uses: actions/download-artifact@v4
+        with:
+          name: outtake-windows-media
+          path: windows-media
+      - uses: actions/download-artifact@v4
+        with:
+          name: outtake-windows-rust
+          path: windows-rust
+      - name: Package exact verified MSVC executables and audited pinned media libraries
+        run: bash packaging/windows.sh windows-rust windows-media
       - uses: actions/upload-artifact@v4
         with:
           name: outtake-windows

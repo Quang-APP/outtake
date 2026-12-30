@@ -56,6 +56,17 @@ function Install-App([string]$Cwd) {
         if ($link.TargetPath -ne $exe) { throw "Incorrect shortcut target $name" }
         if ($name -eq 'Outtake Recorder.lnk' -and $link.Arguments -ne '--record') { throw 'Wrong recorder shortcut arguments' }
     }
+    # The installer must contain the exact native MSVC binaries and pinned DLLs
+    # that were tested before packaging, without substitutions or truncation.
+    foreach ($manifest in @('native-rust-sha256.txt','native-media-sha256.txt')) {
+        foreach ($line in Get-Content (Join-Path $install $manifest)) {
+            if ($line -notmatch '^([a-fA-F0-9]{64})  ([A-Za-z0-9._+/-]+)$') { throw "Invalid payload hash record: $line" }
+            $hash = $Matches[1]; $relative = $Matches[2]
+            if ($relative -match '(^/|(^|/)\.\.(/|$))') { throw "Invalid payload path $relative" }
+            if ((Get-FileHash (Join-Path $install $relative) -Algorithm SHA256).Hash -ne $hash) { throw "Installed payload bytes differ from tested build: $relative" }
+        }
+    }
+    Log 'Installed native and media artifact SHA256 manifests match'
     Log "Installed payload present; broker $((Get-Item $mcp).Length) bytes, SHA256 $((Get-FileHash $mcp -Algorithm SHA256).Hash)"
     # Audit dependencies before launching anything. A missing DLL is a package
     # failure, not an empty version string.
