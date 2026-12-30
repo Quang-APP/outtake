@@ -2,7 +2,7 @@
 //! there is always a whole one; what isn't saved yet is kept aside every few seconds.
 use outtake_core::Project;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::atomic::{AtomicU64, Ordering}};
 
 pub const EXT: &str = "outtake";
 fn home() -> PathBuf { std::env::var_os("HOME").map_or(PathBuf::from("."), PathBuf::from) }
@@ -19,30 +19,101 @@ fn own(plain: &str, key: &str) -> PathBuf {
     let conf = std::fs::read_to_string(var("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config")).join("user-dirs.dirs")).unwrap_or_default();
     conf.lines().find_map(|l| l.strip_prefix(key)).map(|v| PathBuf::from(v.trim_matches('"').replace("$HOME", &home().to_string_lossy()))).filter(|p| *p != home()).unwrap_or_else(|| home().join(plain))
 }
+/// Job-owned staging directory on the same filesystem as the destination.
+pub(crate) struct Staging { dir: PathBuf, pub file: PathBuf }
+impl Staging {
+    pub fn new(path: &Path) -> std::io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let name = path.file_name().ok_or(std::io::Error::other("Destination needs a filename"))?;
+        std::fs::create_dir_all(parent)?;
+        for _ in 0..64 {
+            let dir = parent.join(format!(".outtake-stage-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            let mut builder = std::fs::DirBuilder::new();
+            #[cfg(unix)] { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
+            match builder.create(&dir) {
+                Ok(()) => return Ok(Self { file: dir.join(name), dir }),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(std::io::Error::other("Could not reserve an output staging directory"))
+    }
+    pub fn publish_new(&self, path: &Path) -> std::io::Result<()> {
+        std::fs::File::open(&self.file)?.sync_all()?;
+        // Publish atomically without replacing another job or user file.
+        // Same-filesystem staging makes this possible.
+        publish_new(&self.file, path)?;
+        sync_parent(path)
+    }
+    pub fn replace(&self, path:&Path)->std::io::Result<()> { std::fs::File::open(&self.file)?.sync_all()?; std::fs::rename(&self.file,path)?; sync_parent(path) }
+}
+impl Drop for Staging { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); } }
+// Use an atomic no-replace rename on platforms that support it. This also
+// works for many removable filesystems that cannot create hardlinks.
+fn publish_new(from:&Path,to:&Path)->std::io::Result<()>{
+    #[cfg(target_os="linux")] {
+        use std::os::unix::ffi::OsStrExt;
+        let a=std::ffi::CString::new(from.as_os_str().as_bytes())?;
+        let b=std::ffi::CString::new(to.as_os_str().as_bytes())?;
+        let r=unsafe{libc::renameat2(libc::AT_FDCWD,a.as_ptr(),libc::AT_FDCWD,b.as_ptr(),libc::RENAME_NOREPLACE)};
+        if r==0{return Ok(())}
+        let e=std::io::Error::last_os_error();
+        if !matches!(e.raw_os_error(),Some(libc::ENOSYS|libc::EINVAL|libc::EOPNOTSUPP)){return Err(e)}
+    }
+    #[cfg(windows)] {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name="kernel32")] unsafe extern "system" {fn MoveFileExW(from:*const u16,to:*const u16,flags:u32)->i32;}
+        let a:Vec<_>=from.as_os_str().encode_wide().chain([0]).collect();
+        let b:Vec<_>=to.as_os_str().encode_wide().chain([0]).collect();
+        if unsafe{MoveFileExW(a.as_ptr(),b.as_ptr(),8)}!=0{return Ok(())}else{return Err(std::io::Error::last_os_error())}
+    }
+    #[cfg(not(windows))] std::fs::hard_link(from,to)
+}
+fn sync_parent(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)] { let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")); std::fs::File::open(dir)?.sync_all()?; }
+    #[cfg(not(unix))] let _ = path;
+    Ok(())
+}
 pub fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    if let Some(d) = path.parent() { std::fs::create_dir_all(d)?; }
-    let tmp = path.with_extension(format!("{}.new", path.extension().map_or(String::new(), |e| e.to_string_lossy().into())));
-    let mut f = std::fs::File::create(&tmp)?;
+    let tmp = Staging::new(path)?;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp.file)?;
     f.write_all(data)?;
     f.sync_all()?;
     drop(f);
-    std::fs::rename(tmp, path)
+    std::fs::rename(&tmp.file, path)?;
+    sync_parent(path)
 }
+pub fn fingerprint(path: &Path) -> Option<u64> { std::fs::read(path).ok().map(|bytes| hash_bytes(&bytes)) }
+fn hash_bytes(bytes: &[u8]) -> u64 { bytes.iter().fold(0xcbf29ce484222325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)) }
+
 pub fn load<T: DeserializeOwned + Default>(name: &str) -> T { std::fs::read(data().join(name)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default() }
 pub fn keep<T: Serialize>(name: &str, v: &T) { if let Ok(d) = serde_json::to_vec_pretty(v) { let _ = write(&data().join(name), &d); } }
 
-pub fn save(p: &Project, to: &Path) -> Result<(), String> {
+pub fn save(p: &Project, to: &Path) -> Result<(), String> { save_checked(p, to, None).map(|_| ()) }
+/// Save an existing project only if its on-disk revision is still the one we opened.
+pub fn save_checked(p: &Project, to: &Path, expected: Option<Option<u64>>) -> Result<u64, String> {
+    let parent = to.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let lockpath = parent.join(format!(".{}.lock", to.file_name().ok_or("Invalid project filename")?.to_string_lossy()));
+    let lock = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lockpath).map_err(|e| e.to_string())?;
+    lock.try_lock().map_err(|_| "Another Outtake is saving this project; try again".to_string())?;
+    if let Some(expected) = expected && fingerprint(to) != expected { return Err("Project changed on disk; Save As a new copy to protect both versions".into()); }
     let mut p = p.clone();
     let dir = to.parent().unwrap_or(Path::new("")).to_path_buf();
     for m in &mut p.media { let near = Path::new(&m.path).strip_prefix(&dir).map_or(String::new(), |r| r.to_string_lossy().replace('\\', "/")); if m.near != near { std::sync::Arc::make_mut(m).near = near; } }
-    write(to, p.save().as_bytes()).map_err(|e| e.to_string())
+    let data = serde_json::to_vec_pretty(&p).map_err(|e| e.to_string())?;
+    write(to, &data).map_err(|e| e.to_string())?;
+    Ok(hash_bytes(&data))
 }
 /// Reads a project and finds its files again, also after the folder was moved.
-pub fn open(path: &Path) -> Result<Project, String> {
-    let mut p = Project::load(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
+pub fn open(path: &Path) -> Result<Project, String> { open_checked(path).map(|(p, _)| p) }
+pub fn open_checked(path: &Path) -> Result<(Project, u64), String> {
+    let data = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut p = Project::load(&data)?;
     settle(&mut p, path);
-    Ok(p)
+    Ok((p, hash_bytes(data.as_bytes())))
 }
 fn settle(p: &mut Project, path: &Path) {
     let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();

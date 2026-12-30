@@ -2751,3 +2751,45 @@ Thay đổi
 
 Choose a project folder to enable connection.
 Chọn thư mục dự án để bật kết nối.
+
+Open one project at a time
+Chỉ mở một dự án mỗi lần
+
+Replacement media does not match the clips using it
+Tệp thay thế không tương thích với các đoạn đang dùng
+
+Finish the current export first
+Hãy hoàn thành lần xuất hiện tại trước
+
+Replace the existing output
+Thay thế tệp đã xuất
+
+Destination is not a regular file. Choose a new name.
+Đích không phải là một tệp thông thường. Chọn tên mới.
+
+Finishing the recording…
+Đang hoàn tất bản ghi…
+
+Still saving the previous moment
+Đang lưu đoạn ghi trước
+
+Zoom in
+Phóng to
+
+Zoom out
+Thu nhỏ
+
+Timeline zoom
+Thu phóng timeline
+
+Stop the export?
+Dừng xuất video?
+
+The incomplete output will be discarded. Your project stays intact.
+Tệp xuất chưa hoàn tất sẽ được bỏ. Dự án của bạn vẫn nguyên vẹn.
+
+Stop and quit
+Dừng và thoát
+
+The original recovery file has been retained
+Tệp phục hồi ban đầu vẫn được giữ lại

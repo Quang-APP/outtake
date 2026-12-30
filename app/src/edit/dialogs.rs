@@ -4,14 +4,14 @@ use crate::{i18n::Lang, ui::icons::*};
 use egui::{Color32, Sense, Stroke, StrokeKind, Ui};
 use outtake_engine::export::{Kind, Order as Job, PRESETS, Pack};
 
-pub struct Export { pub order: Job, pub preset: usize, name: String, part: bool, room: Option<u64>, look: Option<Instant> }
+pub struct Export { pub order: Job, pub preset: usize, name: String, part: bool, room: Option<u64>, look: Option<Instant>, pub replace:Option<outtake_engine::export::OutputStamp> }
 impl Export {
     pub fn new(ed: &Editor) -> Export {
         let i = PRESETS.iter().position(|p| p.id == ed.set.export).unwrap_or(0);
         // A tall film goes to phones, a wide one to YouTube, unless chosen otherwise before.
         let p = ed.p();
         let i = match (PRESETS[i].id, p.h > p.w) { ("youtube" | "steam", true) => 1, ("tiktok", false) => 0, _ => i };
-        let mut e = Export { order: Job::from(p, &PRESETS[i], PathBuf::new()), preset: i, name: p.name.clone(), part: false, room: None, look: None };
+        let mut e = Export { order: Job::from(p, &PRESETS[i], PathBuf::new()), preset: i, name: p.name.clone(), part: false, room: None, look: None, replace:None };
         e.set(ed, i);
         e
     }
@@ -20,7 +20,7 @@ impl Export {
         self.preset = i;
         self.order = Job::from(ed.p(), &PRESETS[i], PathBuf::new());
         self.order.path = free(&dir, &self.name, self.order.ext());
-        self.look = None;
+        self.look = None; self.replace=None;
     }
 }
 /// A name that isn't taken yet.
@@ -135,15 +135,16 @@ fn body(ui: &mut Ui, ed: &mut Editor, d: &mut Dialog, w: f32) -> Then {
             out
         }
         Dialog::Lost => Close,
+        Dialog::QuitExport => { head(ui,tr("Stop the export?")); note(ui,tr("The incomplete output will be discarded. Your project stays intact.")); match foot(ui,true,tr("Stop and quit"),true){(true,_)=>go(|ed|{for job in &ed.jobs{job.stop();}ed.next(After::Quit);}),(_,true)=>Close,_=>Stay} },
         Dialog::Unsaved(a) => {
             head(ui, tr("Save it first?"));
             note(ui, &format!("“{}” {}", ed.p().name, tr("has changes that are not saved.")));
             ui.add_space(8.0);
-            let a = *a;
+            let a = a.clone();
             let mut then = Stay;
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if button(ui, Some(SAVE), tr("Save"), true).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) { then = go(move |ed| ed.save_then(a)); }
-                if button(ui, None, tr("Don't save"), false).clicked() { then = go(move |ed| ed.then(a)); }
+                if button(ui, Some(SAVE), tr("Save"), true).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) { let a = a.clone(); then = go(move |ed| ed.save_then(a)); }
+                if button(ui, None, tr("Don't save"), false).clicked() { let a = a.clone(); then = go(move |ed| ed.then(a)); }
                 if button(ui, None, tr("Cancel"), false).clicked() { then = Close; }
             });
             then
@@ -193,7 +194,7 @@ fn export(ui: &mut Ui, ed: &mut Editor, e: &mut Export, w: f32) -> Then {
             title(ui, tr("Name"));
             let mut n = e.name.clone();
             let r = egui::Frame::new().fill(RAISED).corner_radius(9).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| ui.add(egui::TextEdit::singleline(&mut n).desired_width(w - 20.0).frame(egui::Frame::NONE).font(font(13.5)))).inner;
-            if r.changed() { e.name = n; let dir = o.path.parent().map(PathBuf::from).unwrap_or_default(); o.path = free(&dir, &e.name, o.ext()); }
+            if r.changed() { e.name = n; let dir = o.path.parent().map(PathBuf::from).unwrap_or_default(); o.path = free(&dir, &e.name, o.ext()); e.replace=None; }
             ui.horizontal(|ui| { let d = o.path.parent().unwrap_or(Path::new("")).to_string_lossy().to_string(); FOLDER.paint(ui.painter(), pos2(ui.cursor().left() + 8.0, ui.cursor().top() + 12.0), 14.0, false, DIM); ui.add_space(18.0); let s = library::shorten(ui, &d, w - 130.0, 12.0); note(ui, &s); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| if button(ui, None, tr("Change…"), false).clicked() { ed.dialog = None; out = Do(Box::new(|_| {})); }); });
             if o.kind == Kind::Film || o.kind == Kind::Gif {
                 ui.add_space(2.0);
@@ -244,9 +245,19 @@ fn export(ui: &mut Ui, ed: &mut Editor, e: &mut Export, w: f32) -> Then {
             if tight { ui.horizontal(|ui| { let (d, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover()); WARNING.paint(ui.painter(), d.center(), 14.0, false, WARN); note(ui, tr("The disk is almost full")); }); }
         });
     });
-    if matches!(out, Do(_)) { let keep = Export { order: e.order.clone(), preset: e.preset, name: e.name.clone(), part: e.part, room: None, look: None }; return go(move |ed| { ed.dialog = Some(Dialog::Export(Box::new(keep))); ed.pick(Pick::Export); }); }
-    match foot(ui, true, tr("Export"), true) {
-        (true, _) => { let o = e.order.clone(); go(move |ed| { ed.set.folder = o.path.parent().map(Into::into); let w = ed.st.wake.clone(); let p = ed.p().clone(); ed.jobs.push(export::Task::start(ed.st.gpu.clone(), p, o, move || w())); }) }
+    if matches!(out, Do(_)) { let keep = Export { order: e.order.clone(), preset: e.preset, name: e.name.clone(), part: e.part, room: None, look: None, replace:None }; return go(move |ed| { ed.dialog = Some(Dialog::Export(Box::new(keep))); ed.pick(Pick::Export); }); }
+    let exists=std::fs::symlink_metadata(&e.order.path).is_ok();
+    let stamp=export::output_stamp(&e.order.path);
+    if e.replace!=stamp { e.replace=None; }
+    if exists {
+        if stamp.is_some() {
+            let mut replace=e.replace.is_some();
+            if toggle(ui,&mut replace,tr("Replace the existing output")).changed(){e.replace=if replace{stamp.clone()}else{None};}
+        }else{note(ui,tr("Destination is not a regular file. Choose a new name."));}
+    }
+    let can=ed.jobs.is_empty() && (!exists || e.replace.is_some());
+    match foot(ui, true, tr("Export"), can) {
+        (true, _) => { let o = e.order.clone(); let replace=e.replace.clone(); go(move |ed| { ed.set.folder = o.path.parent().map(Into::into); let w = ed.st.wake.clone(); let p = ed.p().clone(); if let Some((_, job))=&ed.light {job.stop();} ed.jobs.push(export::Task::start_replace(ed.st.gpu.clone(), p, o, replace, move || w())); }) }
         (_, true) => Close,
         _ => Stay,
     }

@@ -51,25 +51,42 @@ pub struct Progress { pub done: AtomicU64, pub all: AtomicU64, pub stop: AtomicB
     pub refused: Mutex<Vec<String>> }
 pub const STOPPED: &str = "stopped";
 
-pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), String> { run_inner(Some(g), p, o, pr) }
+/// Identity of a specific existing output, captured only when the user explicitly
+/// confirms replacement. Ordinary exports (including MCP) never replace files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutputStamp { bytes:u64, modified:std::time::SystemTime, #[cfg(unix)] inode:(u64,u64) }
+pub fn output_stamp(path:&Path)->Option<OutputStamp>{
+    let meta=std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_file(){return None}
+    #[cfg(unix)] use std::os::unix::fs::MetadataExt;
+    Some(OutputStamp{bytes:meta.len(),modified:meta.modified().ok()?,#[cfg(unix)] inode:(meta.dev(),meta.ino())})
+}
+pub fn run(g: &Arc<Gpu>, p: &Project, o: &Order, pr: &Progress) -> Result<(), String> { run_inner(Some(g), p, o, pr, None) }
 /// Export sound without initializing graphics; useful to headless callers.
 pub fn run_audio(p: &Project, o: &Order, pr: &Progress) -> Result<(), String> {
     if o.kind != Kind::Sound { return Err("Expected sound-only export".into()); }
-    run_inner(None, p, o, pr)
+    run_inner(None, p, o, pr, None)
 }
-fn run_inner(g: Option<&Arc<Gpu>>, p: &Project, o: &Order, pr: &Progress) -> Result<(), String> {
+fn run_inner(g: Option<&Arc<Gpu>>, p: &Project, o: &Order, pr: &Progress, replace:Option<OutputStamp>) -> Result<(), String> {
     let (a, z) = o.range.unwrap_or((0, p.end()));
     let z = z.min(p.end().max(a));
     if z <= a && o.kind != Kind::Picture { return Err("There is nothing on the timeline yet".into()); }
-    let name = o.path.file_name().ok_or("no name")?.to_string_lossy().to_string();
-    let tmp = o.path.with_file_name(format!(".{name}.part"));
+    let _lock = if let Some(stamp) = &replace {
+        let parent=o.path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let file=parent.join(format!(".{}.outtake-export.lock",o.path.file_name().ok_or("Invalid output filename")?.to_string_lossy()));
+        let lock=std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(file).map_err(|e|e.to_string())?;
+        lock.try_lock().map_err(|_|"Another Outtake is using this output".to_string())?;
+        if output_stamp(&o.path).as_ref()!=Some(stamp){return Err("Existing output changed; confirm replacement again".into())}
+        Some(lock)
+    } else { if std::fs::symlink_metadata(&o.path).is_ok() { return Err("Destination already exists; choose a new filename".into()); } None };
+    let staging = store::Staging::new(&o.path).map_err(|e| e.to_string())?;
+    let tmp = &staging.file;
     // Never over a file that the project itself is made of.
     let me = o.path.canonicalize().ok();
     if me.is_some() && p.media.iter().any(|m| Path::new(&m.path).canonicalize().ok() == me) { return Err("That file is used in this project. Choose another name.".into()); }
     if let Some(d) = o.path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     let r = match o.kind { Kind::Film => film(g.ok_or("GPU required")?, p, o, a, z, &tmp, pr, None), Kind::Gif => gif(g.ok_or("GPU required")?, p, o, a, z, &tmp, pr), Kind::Sound => sound(p, a, z, &tmp, pr), Kind::Picture => still(g.ok_or("GPU required")?, p, o, a, &tmp) };
-    let r = r.and_then(|()| std::fs::rename(&tmp, &o.path).map_err(|e| e.to_string()));
-    if r.is_err() { let _ = std::fs::remove_file(&tmp); }
+    let r = r.and_then(|()| if pr.stop.load(Relaxed) { Err(STOPPED.into()) } else { if let Some(stamp)=replace { if output_stamp(&o.path)!=Some(stamp) { return Err("Existing output changed during export; choose a new filename".into()); } staging.replace(&o.path).map_err(|e|e.to_string()) } else { staging.publish_new(&o.path).map_err(|e| e.to_string()) } });
     r.map_err(|e| if crate::store::full(&e) { "The disk is full".into() } else { e })
 }
 struct Painter<'a> { comp: Comp, feed: Feed, p: &'a Project, o: &'a Order }
@@ -81,8 +98,15 @@ impl<'a> Painter<'a> {
         let mut comp=Comp::new(g.clone());comp.offline=true;
         Painter { comp, feed, p, o }
     }
-    fn paint(&mut self, t: T) -> Arc<outtake_render::Sheet> { self.feed.ready(self.p, t, self.o.fps.time(1) as f64 / self.p.fps.one() as f64, false); self.comp.paint(self.p, t, self.o.w, self.o.h, &mut self.feed) }
-    fn rgba(&mut self, g: &Gpu, t: T, out: &wgpu::Texture) -> Vec<u8> { let s = self.paint(t); self.comp.show(&s, &out.create_view(&Default::default()), self.o.w, self.o.h, false); g.read(out) }
+    fn paint(&mut self, t: T) -> Result<Arc<outtake_render::Sheet>, String> { self.feed.ready(self.p, t, self.o.fps.time(1) as f64 / self.p.fps.one() as f64, false); let sheet = self.comp.paint(self.p, t, self.o.w, self.o.h, &mut self.feed); if let Some(e) = self.feed.take_error() { Err(e) } else { Ok(sheet) } }
+    fn rgba(&mut self, g: &Gpu, t: T, out: &wgpu::Texture) -> Result<Vec<u8>, String> { let s = self.paint(t)?; self.comp.show(&s, &out.create_view(&Default::default()), self.o.w, self.o.h, false); Ok(g.read(out)) }
+}
+/// Bound the combined mapped-staging and queued NV12 frames to an adaptive
+/// resolution-dependent budget. The compositor and decoder use separate memory.
+fn queue_depth(w: u32, h: u32, software: bool) -> usize {
+    let frame = u64::from(w.next_multiple_of(256)) * u64::from(h) * 3 / 2;
+    let budget = if software { 64 << 20 } else { 128 << 20 };
+    ((budget / frame.max(1) / 2) as usize).clamp(1, if software { 2 } else { 4 })
 }
 /// One picture on its way back from the card.
 struct Slot { b: wgpu::Buffer, ready: Arc<AtomicBool>, n: i64, at: Option<wgpu::SubmissionIndex> }
@@ -105,7 +129,7 @@ fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progre
     f.begin().map_err(say)?;
     // On a software adapter GPU staging buffers also occupy system RAM.
     // Two in flight suffice; dedicated hardware keeps the normal queue depth.
-    let depth=if g.soft{2}else{4};
+    let depth = queue_depth(w, h, g.soft);
     let (tx, rx) = mpsc::sync_channel::<Raw>(depth);
     let project = Arc::new(p.clone());
     let fps = o.fps;
@@ -126,7 +150,7 @@ fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progre
                         s.clear();
                         // The mixer works in whole pieces.
                         let n = ((to - at) as usize).next_multiple_of(outtake_sound::mix::STEP);
-                        m.stretch(at, &mut s, n);
+                        m.stretch(at, &mut s, n); if let Some(e) = m.take_error() { return Err(e); }
                         at += n as i64;
                         let cut = left.min(s.len() / 2);
                         left -= cut;
@@ -171,7 +195,7 @@ fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progre
             };
             for i in 0..n {
                 if pr.stop.load(Relaxed) { return Err(STOPPED.into()); }
-                let sheet = paint.paint(a + fps.time(i));
+                let sheet = paint.paint(a + fps.time(i))?;
                 while free.is_empty() { give(&mut way, &mut free, true)?; }
                 let b = free.pop().unwrap();
                 let mut e = g.device.create_command_encoder(&Default::default());
@@ -195,7 +219,7 @@ fn film(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progre
         drop(tx);
         let q = pack.join().map_err(|_| "packing broke off".to_string())?;
         // Why the packing stopped says more than that it did.
-        match (r, q) { (Err(e), _) if e == STOPPED => Err(e), (_, Err(e)) => Err(e), (r, _) => r }
+        match (r, q) { (Err(e), _) if e != "packing stopped" => Err(e), (_, Err(e)) => Err(e), (r, _) => r }
     })
 }
 fn gif(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progress) -> Result<(), String> {
@@ -208,10 +232,10 @@ fn gif(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, z: T, to: &Path, pr: &Progres
     let look = n.min(24);
     pr.all.store((n + look) as u64, Relaxed);
     let mut c = gifs::Colors::default();
-    for i in 0..look { if pr.stop.load(Relaxed) { return Err(STOPPED.into()); } c.look(&paint.rgba(g, t(i * n / look), &out)); pr.done.fetch_add(1, Relaxed); }
+    for i in 0..look { if pr.stop.load(Relaxed) { return Err(STOPPED.into()); } c.look(&paint.rgba(g, t(i * n / look), &out)?); pr.done.fetch_add(1, Relaxed); }
     let f = std::io::BufWriter::new(std::fs::File::create(to).map_err(|e| e.to_string())?);
     let mut w = gifs::Gif::new(f, o.w as usize, o.h as usize, c.pick())?;
-    for i in 0..n { if pr.stop.load(Relaxed) { return Err(STOPPED.into()); } w.add(&paint.rgba(g, t(i), &out), step)?; pr.done.fetch_add(1, Relaxed); }
+    for i in 0..n { if pr.stop.load(Relaxed) { return Err(STOPPED.into()); } w.add(&paint.rgba(g, t(i), &out)?, step)?; pr.done.fetch_add(1, Relaxed); }
     w.end()
 }
 fn sound(p: &Project, a: T, z: T, to: &Path, pr: &Progress) -> Result<(), String> {
@@ -230,7 +254,7 @@ fn sound(p: &Project, a: T, z: T, to: &Path, pr: &Progress) -> Result<(), String
         if pr.stop.load(Relaxed) { return Err(STOPPED.into()); }
         b.clear();
         let n = 48_000;
-        m.stretch(at, &mut b, n as usize);
+        m.stretch(at, &mut b, n as usize); if let Some(e) = m.take_error() { return Err(e); }
         let cut = if at == first { skip } else { 0 };
         let over = (at + n - skip - end).max(0);
         for p in au.push(&b[cut as usize * 2..(n - over).max(cut) as usize * 2]).map_err(say)? { f.write(s, p).map_err(say)?; }
@@ -243,7 +267,7 @@ fn sound(p: &Project, a: T, z: T, to: &Path, pr: &Progress) -> Result<(), String
 }
 fn still(g: &Arc<Gpu>, p: &Project, o: &Order, a: T, to: &Path) -> Result<(), String> {
     let out = g.texture(o.w, o.h, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
-    let d = Painter::new(g, p, o).rgba(g, a, &out);
+    let d = Painter::new(g, p, o).rgba(g, a, &out)?;
     picture(to, o.w, o.h, &d)
 }
 pub fn picture(to: &Path, w: u32, h: u32, rgba: &[u8]) -> Result<(), String> {
@@ -278,27 +302,35 @@ fn light(g: &Arc<Gpu>, m: &Media, to: &Path, pr: &Progress) -> Result<(), String
     (film_.sounds, film_.take) = (vec![], None);
     let id = p.add_media(film_);
     p.add_file(id, 0, None, None);
-    let tmp = to.with_extension("part");
+    if to.exists() { return Ok(()); }
+    let staging = store::Staging::new(to).map_err(|e| e.to_string())?;
+    let tmp = &staging.file;
     let o = Order { kind: Kind::Film, pack: Pack::H264, w, h, fps, mbit: 0.0, look: 24, kbit: 0, range: None, path: to.into() };
-    let r = film(g, &p, &o, 0, p.end(), &tmp, pr, Some((fps.f() / 5.0).round().max(1.0) as i32)).and_then(|()| std::fs::rename(&tmp, to).map_err(|e| e.to_string()));
-    if r.is_err() { let _ = std::fs::remove_file(&tmp); }
+    let r = film(g, &p, &o, 0, p.end(), &tmp, pr, Some((fps.f() / 5.0).round().max(1.0) as i32)).and_then(|()| { if pr.stop.load(Relaxed) { Err(STOPPED.into()) } else { match staging.publish_new(to) { Ok(()) => Ok(()), Err(_) if to.exists() => Ok(()), Err(e) => Err(e.to_string()) } } });
     r
 }
 /// Runs in the background; ask `progress` how far it is.
-pub struct Task { pub progress: Arc<Progress>, pub order: Order, pub begun: Instant, thread: Option<std::thread::JoinHandle<Result<(), String>>> }
+pub struct Task { pub progress: Arc<Progress>, pub order: Order, pub begun: Instant, thread: Option<std::thread::JoinHandle<Result<(), String>>>, start_error: Option<String> }
 impl Task {
-    pub fn start(g: Arc<Gpu>, p: Arc<Project>, order: Order, wake: impl Fn() + Send + 'static) -> Task { let progress = Arc::new(Progress::default()); let (pr, o) = (progress.clone(), order.clone()); Task { progress, order, begun: Instant::now(), thread: std::thread::Builder::new().name("export".into()).spawn(move || { diary::line(&format!("export {}x{} at {} fps, {:?} {:?}", o.w, o.h, o.fps.f(), o.kind, o.pack)); let r = run(&g, &p, &o, &pr); diary::line(&match &r { Ok(()) => "export done".to_string(), Err(e) => format!("export ended: {e}") }); wake(); r }).ok() } }
+    pub fn start(g: Arc<Gpu>, p: Arc<Project>, order: Order, wake: impl Fn() + Send + 'static) -> Task { Self::start_replace(g,p,order,None,wake) }
+    pub fn start_replace(g:Arc<Gpu>,p:Arc<Project>,order:Order,replace:Option<OutputStamp>,wake:impl Fn()+Send+'static)->Task { let progress = Arc::new(Progress::default()); let (pr, o) = (progress.clone(), order.clone()); let thread = std::thread::Builder::new().name("export".into()).spawn(move || { diary::line(&format!("export {}x{} at {} fps, {:?} {:?}", o.w, o.h, o.fps.f(), o.kind, o.pack)); let r = run_inner(Some(&g), &p, &o, &pr, replace); diary::line(&match &r { Ok(()) => "export done".to_string(), Err(e) => format!("export ended: {e}") }); wake(); r }); let start_error = thread.as_ref().err().map(|e| e.to_string()); Task { progress, order, begun: Instant::now(), thread: thread.ok(), start_error } }
     /// Makes the light copy of a film.
     pub fn light(g: Arc<Gpu>, m: Media, wake: impl Fn() + Send + 'static) -> Option<Task> {
         let path = light_path(&m)?;
         let progress = Arc::new(Progress::default());
         let pr = progress.clone();
         let order = Order { kind: Kind::Film, pack: Pack::H264, w: 0, h: 0, fps: Fps::new(60), mbit: 0.0, look: 24, kbit: 0, range: None, path: path.clone() };
-        Some(Task { progress, order, begun: Instant::now(), thread: std::thread::Builder::new().name("light".into()).spawn(move || { crate::strips::slowly(); let r = light(&g, &m, &path, &pr); wake(); r }).ok() })
+        let thread = std::thread::Builder::new().name("light".into()).spawn(move || { crate::strips::slowly(); let r = light(&g, &m, &path, &pr); wake(); r });
+        let start_error = thread.as_ref().err().map(|e| e.to_string());
+        Some(Task { progress, order, begun: Instant::now(), thread: thread.ok(), start_error })
     }
-    pub fn share(&self) -> f32 { self.progress.done.load(Relaxed) as f32 / self.progress.all.load(Relaxed).max(1) as f32 }
+    pub fn share(&self) -> f32 { (self.progress.done.load(Relaxed) as f32 / self.progress.all.load(Relaxed).max(1) as f32).clamp(0.0, 1.0) }
     /// Seconds that are left, once that can be said.
     pub fn left(&self) -> Option<f64> { let (k, t) = (self.share() as f64, self.begun.elapsed().as_secs_f64()); (k > 0.02 && t > 1.5).then(|| t / k * (1.0 - k)) }
-    pub fn finished(&mut self) -> Option<Result<(), String>> { if self.thread.as_ref().is_some_and(|t| t.is_finished()) { self.thread.take().map(|t| t.join().unwrap_or_else(|_| Err("It broke off".into()))) } else { None } }
+    pub fn finished(&mut self) -> Option<Result<(), String>> { if let Some(e) = self.start_error.take() { return Some(Err(e)); } if self.thread.as_ref().is_some_and(|t| t.is_finished()) { self.join() } else { None } }
+    pub fn join(&mut self) -> Option<Result<(), String>> { self.start_error.take().map(Err).or_else(|| self.thread.take().map(|t| t.join().unwrap_or_else(|_| Err("It broke off".into())))) }
     pub fn stop(&self) { self.progress.stop.store(true, Relaxed); }
 }
+impl Drop for Task { fn drop(&mut self) { self.stop(); } }
+
+#[cfg(test)] mod tests { use super::*; #[test] fn export_queue_budget_scales_with_pixel_count() { assert_eq!(queue_depth(1920,1080,true),2); assert_eq!(queue_depth(1920,1080,false),4); assert!(queue_depth(3840,2160,true)<=2); assert_eq!(queue_depth(8192,8192,true),1); assert_eq!(queue_depth(8192,8192,false),1); } }

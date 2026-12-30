@@ -71,3 +71,19 @@ fn closing_while_it_records_keeps_the_file() {
     assert!(outtake_ff::probe(&f).unwrap().long > 700_000);
     std::fs::remove_dir_all(d).unwrap();
 }
+
+#[test]
+fn rapid_restart_finalizes_each_take() {
+    let d=dir("rapid-restart");
+    let r=Recorder::open(order(&d),||{});
+    until("ready",||r.state().ready);
+    r.tell(Do::Begin);until("first started",||r.state().on);
+    wait(0.7);
+    r.tell(Do::End);r.tell(Do::Begin);
+    until("first completed and second began",||!r.state().done.is_empty() && r.state().on);
+    wait(0.7);r.tell(Do::End);
+    until("two completed",||r.state().done.len()==2);
+    let done=r.close();assert_eq!(done.len(),2);assert_ne!(done[0].path,done[1].path);
+    for take in done { assert!(outtake_ff::probe(&take.path).unwrap().long>350000); }
+    std::fs::remove_dir_all(d).unwrap();
+}

@@ -68,9 +68,11 @@ pub fn beats(path: &Path, stream: usize) -> Option<(f32, Vec<f64>)> {
     let mut best = (0.0, 0.0);
     let mut bpm = 60.0;
     while bpm < 200.0 { let lag = 60.0 * rate / bpm; let s = score(lag); if s > best.0 { best = (s, bpm); } bpm += 0.5; }
+    if best.0 <= 1e-8 || best.1 <= 0.0 || !best.0.is_finite() { return None; }
     let c = best.1;
     for i in -10..=10 { let b = c + i as f32 * 0.05; let s = score(60.0 * rate / b); if s > best.0 { best = (s, b); } }
     let lag = 60.0 * rate / best.1;
+    if !lag.is_finite() || lag <= 0.0 { return None; }
     // From beat to beat, always to the strongest moment near where the next one should be.
     let (mut cost, mut from) = (on.clone(), vec![usize::MAX; on.len()]);
     for i in 0..on.len() {
@@ -79,7 +81,7 @@ pub fn beats(path: &Path, stream: usize) -> Option<(f32, Vec<f64>)> {
         for (j, c) in cost.iter().enumerate().take(z).skip(a) { let d = ((i - j) as f32 / lag).ln(); let v = c - 9.0 * d * d; if v > top.0 { top = (v, j); } }
         if top.1 != usize::MAX { cost[i] = on[i] + top.0; from[i] = top.1; }
     }
-    let tail = on.len().saturating_sub(lag as usize * 2);
+    let tail = on.len().saturating_sub((lag as usize).saturating_mul(2));
     let mut i = (tail..on.len()).max_by(|a, b| cost[*a].total_cmp(&cost[*b]))?;
     let mut v = vec![];
     while i != usize::MAX { v.push(i); i = from[i]; }

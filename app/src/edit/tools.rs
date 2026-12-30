@@ -19,12 +19,12 @@ impl Editor {
     /// Runs something slow beside the window, then does what it gives back.
     pub fn work(&mut self, id: &'static str, f: impl FnOnce(&dyn Fn(f32), &dyn Fn() -> bool) -> Option<Then> + Send + 'static) {
         let (done, stop) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
-        let (d, s, tx, wake) = (done.clone(), stop.clone(), self.tx.clone(), self.st.wake.clone());
+        let (d, s, tx, wake, generation) = (done.clone(), stop.clone(), self.tx.clone(), self.st.wake.clone(), self.generation);
         self.works.push(Work { id, done, stop });
         std::thread::spawn(move || {
             let w = wake.clone();
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&|x| { let n = (x.clamp(0.0, 1.0) * 1000.0) as u32; if d.swap(n, Relaxed) != n { w(); } }, &|| s.load(Relaxed)))).unwrap_or(None);
-            let _ = tx.send(News::Worked(id, if s.load(Relaxed) { None } else { r }));
+            let _ = tx.send(News::Worked(generation, id, if s.load(Relaxed) { None } else { r }));
             wake();
         });
     }

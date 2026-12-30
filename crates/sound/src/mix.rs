@@ -5,17 +5,17 @@ use outtake_ff::Listener;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 /// One clip that is being heard.
-struct Voice { key: (Id, usize), ear: Option<Listener>, /// Where in the file the next pair comes from.
+struct Voice { key: (Id, usize, String), ear: Option<Listener>, error: Option<String>, /// Where in the file the next pair comes from.
     pos: f64, pace: Pace, works: HashMap<Id, Work>, next: i64, ring: Vec<f32>, ring_at: i64, used: u64 }
 impl Voice {
-    fn read(ear: &mut Option<Listener>, at: i64, out: &mut [f32]) {
+    fn read(ear: &mut Option<Listener>, at: i64, out: &mut [f32]) -> Result<(), String> {
         out.fill(0.0);
-        let Some(e) = ear else { return };
+        let Some(e) = ear else { return Err("Audio decoder is unavailable".into()); };
         let skip = ((-at).max(0) as usize).min(out.len() / 2);
-        if skip * 2 >= out.len() { return; }
+        if skip * 2 >= out.len() { return Ok(()); }
         let at = at.max(0);
-        if e.pos() != at && e.seek(at).is_err() { return; }
-        let _ = e.read(&mut out[skip * 2..]);
+        if e.pos() != at { e.seek(at).map_err(|e| e.0)?; }
+        e.read(&mut out[skip * 2..]).map_err(|e| e.0)?; Ok(())
     }
     /// The same through a short memory, for reading in small overlapping steps or backwards.
     fn recall(&mut self, at: i64, out: &mut [f32], back: bool) {
@@ -25,13 +25,13 @@ impl Voice {
             if back {
                 let from = at + n - (RATE as i64).max(n);
                 self.ring.resize((at + n - from) as usize * 2, 0.0);
-                Self::read(&mut self.ear, from, &mut self.ring);
+                if let Err(e) = Self::read(&mut self.ear, from, &mut self.ring) { self.error.get_or_insert(e); }
                 self.ring_at = from;
             } else {
                 let keep = if at >= self.ring_at && at < self.ring_at + have { self.ring.drain(..(at - self.ring_at) as usize * 2); self.ring.len() } else { self.ring.clear(); 0 };
                 self.ring_at = at;
                 self.ring.resize(keep + (n as usize + 256) * 2 - keep.min(n as usize * 2), 0.0);
-                Self::read(&mut self.ear, at + keep as i64 / 2, &mut self.ring[keep..]);
+                if let Err(e) = Self::read(&mut self.ear, at + keep as i64 / 2, &mut self.ring[keep..]) { self.error.get_or_insert(e); }
             }
         }
         let k = (at - self.ring_at) as usize * 2;
@@ -40,12 +40,13 @@ impl Voice {
 }
 /// Mixes piece after piece. Asked for anything but the next piece it jumps there.
 pub struct Mixer { pub project: Arc<Project>, voices: HashMap<Id, Voice>, turn: u64, lid: Lid, duck: HashMap<Id, f32>, /// The loudest of each track since it was last looked at.
-    pub peaks: HashMap<Id, [f32; 2]>, pub all: [f32; 2], pub solo_clip: Option<Id>, offline:bool }
+    pub peaks: HashMap<Id, [f32; 2]>, pub all: [f32; 2], pub solo_clip: Option<Id>, offline:bool, error: Option<String> }
 pub const STEP: usize = 480;
 impl Mixer {
-    pub fn new(project: Arc<Project>) -> Mixer { Mixer { project, voices: HashMap::new(), turn: 0, lid: Lid::default(), duck: HashMap::new(), peaks: HashMap::new(), all: [0.0; 2], solo_clip: None,offline:false } }
+    pub fn new(project: Arc<Project>) -> Mixer { Mixer { project, voices: HashMap::new(), turn: 0, lid: Lid::default(), duck: HashMap::new(), peaks: HashMap::new(), all: [0.0; 2], solo_clip: None,offline:false, error: None } }
     /// Sequential export never revisits inactive voices; release decoder/effect buffers as soon as a clip leaves the mix.
     pub fn new_offline(project:Arc<Project>)->Mixer{let mut m=Self::new(project);m.offline=true;m}
+    pub fn take_error(&mut self) -> Option<String> { self.error.take() }
     pub fn jumped(&mut self) { for v in self.voices.values_mut() { v.next = i64::MIN; } self.lid = Lid::default(); }
     /// 480 pairs, starting at this sample of the timeline.
     pub fn step(&mut self, at: i64, out: &mut [f32]) {
@@ -100,9 +101,9 @@ impl Mixer {
         let n = b - a;
         let local = (at + a as i64) * SAMPLE - c.at;
         let turn = self.turn;
-        let v = self.voices.entry(c.id).or_insert_with(|| Voice { key: (0, 0), ear: None, pos: 0.0, pace: Pace::new(), works: HashMap::new(), next: i64::MIN, ring: vec![], ring_at: 0, used: turn });
+        let v = self.voices.entry(c.id).or_insert_with(|| Voice { key: (0, 0, String::new()), ear: None, error: None, pos: 0.0, pace: Pace::new(), works: HashMap::new(), next: i64::MIN, ring: vec![], ring_at: 0, used: turn });
         v.used = turn;
-        if v.key != (media, stream) { v.key = (media, stream); v.ear = Listener::open(&PathBuf::from(&m.path), stream).ok(); v.next = i64::MIN; }
+        if v.key.0 != media || v.key.1 != stream || v.key.2 != m.path { v.key = (media, stream, m.path.clone()); v.error = None; v.ear = match Listener::open(&PathBuf::from(&m.path), stream) { Ok(e) => Some(if self.offline { e.strict() } else { e }), Err(e) => { v.error = Some(e.0); None } }; v.next = i64::MIN; }
         let here = at + a as i64;
         let delay: usize = c.tone.fx.iter().filter(|f| f.on).map(|f| Work::delay(&f.kind)).sum();
         let fresh = v.next != here;
@@ -121,6 +122,7 @@ impl Mixer {
         if !fresh && (v.pos - want).abs() > 960.0 && !(c.pitch && c.speed.moves()) { v.pos = want; }
         Self::pull(v, c, local, &mut buf);
         Self::shape(v, c, local, &mut buf);
+        if self.offline { if let Some(e) = v.error.take() { self.error.get_or_insert_with(|| format!("Cannot decode {} stream {stream}: {e}", m.path)); } }
         let g = |t: T| {
             let mut g = db(c.tone.gain.at(t));
             // No clip starts or ends with a crack.
@@ -143,7 +145,7 @@ impl Mixer {
     fn pull(v: &mut Voice, c: &Clip, local: T, out: &mut [f32]) {
         let rate = c.speed.at(local);
         let n = out.len() / 2;
-        if !c.back && !c.speed.moves() && rate == 1.0 { Voice::read(&mut v.ear, v.pos.round() as i64, out); v.pos += n as f64; return; }
+        if !c.back && !c.speed.moves() && rate == 1.0 { if let Err(e) = Voice::read(&mut v.ear, v.pos.round() as i64, out) { v.error.get_or_insert(e); } v.pos += n as f64; return; }
         if rate < 0.02 { return; }
         if c.back {
             // Read forwards, played from the end.
@@ -157,8 +159,8 @@ impl Mixer {
         }
         if c.pitch && (0.24..=6.0).contains(&rate) {
             if v.ring.is_empty() { v.ring_at = v.pos.round() as i64; v.ring.push(0.0); }
-            let (ear, at) = (&mut v.ear, &mut v.ring_at);
-            v.pace.run(rate, out, &mut |b| { Voice::read(ear, *at, b); *at += b.len() as i64 / 2; });
+            let (ear, at, error) = (&mut v.ear, &mut v.ring_at, &mut v.error);
+            v.pace.run(rate, out, &mut |b| { if let Err(e) = Voice::read(ear, *at, b) { error.get_or_insert(e); } *at += b.len() as i64 / 2; });
             v.pos += n as f64 * rate as f64;
             return;
         }

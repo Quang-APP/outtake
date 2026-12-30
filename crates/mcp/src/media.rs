@@ -16,7 +16,7 @@ use std::{
 fn get<T: serde::de::DeserializeOwned>(r: &Value, k: &str) -> Result<T, String> {
     serde_json::from_value(r[k].clone()).map_err(|e| format!("{k}: {e}"))
 }
-fn run(dir: &Path, r: &Value) -> Result<Value, String> {
+fn run(dir: &Path, r: &Value, cancelled: &Arc<AtomicBool>) -> Result<Value, String> {
     match r["op"].as_str().ok_or("Missing operation")? {
         "probe" => {
             let p: PathBuf = get(r, "path")?;
@@ -50,6 +50,7 @@ fn run(dir: &Path, r: &Value) -> Result<Value, String> {
             let mut peak = 0f32;
             let mut power = 0f64;
             while remain > 0 {
+                if cancelled.load(Ordering::Relaxed){return Err("Media worker exceeded time limit".into());}
                 let want = remain.min(block.len() / 2);
                 let n = listener
                     .read(&mut block[..want * 2])
@@ -147,18 +148,18 @@ fn run(dir: &Path, r: &Value) -> Result<Value, String> {
                     json!({"bpm_estimate":bpm,"beat_seconds":beats})
                 }
                 "motion" => {
-                    json!({"points":tools::action(&p,us(from_secs(start)),us(from_secs(end)),&||false,&tell).ok_or("Could not analyze motion")?,"units":"[source microseconds, horizontal normalized coordinate, confidence]"})
+                    json!({"points":tools::action(&p,us(from_secs(start)),us(from_secs(end)),&||cancelled.load(Ordering::Relaxed),&tell).ok_or("Could not analyze motion")?,"units":"[source microseconds, horizontal normalized coordinate, confidence]"})
                 }
                 "track" => {
                     let point: [f32; 2] = get(r, "point")?;
-                    json!({"points":tools::track(&p,us(from_secs(start)),us(from_secs(end)),(point[0],point[1]),&||false,&tell).ok_or("Could not track point")?,"units":"[source microseconds, normalized x, normalized y]"})
+                    json!({"points":tools::track(&p,us(from_secs(start)),us(from_secs(end)),(point[0],point[1]),&||cancelled.load(Ordering::Relaxed),&tell).ok_or("Could not track point")?,"units":"[source microseconds, normalized x, normalized y]"})
                 }
                 "transcribe" => {
                     let model: Option<String> = get(r, "model")?;
                     let model=speech::MODELS.iter().find(|m|model.as_ref().is_none_or(|s|s==m.id)&&m.here()).ok_or("No matching installed Whisper model; install one through the Outtake GUI first")?;
                     let lang: String = get(r, "language")?;
                     let words =
-                        speech::hear(model, &p, stream, &[(start, end)], &lang, &tell, &|| false)?;
+                        speech::hear(model, &p, stream, &[(start, end)], &lang, &tell, &|| cancelled.load(Ordering::Relaxed))?;
                     json!({"model":model.id,"words":words.into_iter().map(|w|json!({"text":w.s,"start":w.from,"end":w.to,"sentence_end":w.end})).collect::<Vec<_>>()})
                 }
                 _ => return Err("Unknown analysis kind".into()),
@@ -172,10 +173,11 @@ fn run(dir: &Path, r: &Value) -> Result<Value, String> {
             let progress = Arc::new(export::Progress::default());
             let done = Arc::new(AtomicBool::new(false));
             let pr = progress.clone();
-            let ended = done.clone();
+            let ended = done.clone(); let timed_out=cancelled.clone();
             let d = dir.to_path_buf();
             let report = std::thread::spawn(move || {
                 while !ended.load(Ordering::Relaxed) {
+                    if timed_out.load(Ordering::Relaxed){pr.stop.store(true,Ordering::Relaxed);}
                     let v = json!({"done":pr.done.load(Ordering::Relaxed),"total":pr.all.load(Ordering::Relaxed),"encoder":pr.maker.lock().ok().map(|v|v.clone())});
                     if let Ok(b) = serde_json::to_vec(&v) {
                         let tmp = d.join("progress.new");
@@ -207,12 +209,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .map(PathBuf::from)
         .ok_or("Missing private request directory")?;
+    #[cfg(windows)] {
+        let until=std::time::Instant::now()+Duration::from_secs(10);
+        while !dir.join("windows-start").is_file() { if std::time::Instant::now()>=until { return Err("Media broker did not establish process ownership".into()); } std::thread::sleep(Duration::from_millis(10)); }
+    }
     outtake_ff::hush();
     let req: Value = serde_json::from_slice(&fs::read(dir.join("request.json"))?)?;
     // The timeout applies even if the host never polls status.
     let timeout = req["__timeout_secs"].as_u64().unwrap_or(30).clamp(1, 7200);
+    let cancelled=Arc::new(AtomicBool::new(false)); let clock=cancelled.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(timeout));
+        clock.store(true,Ordering::Relaxed);
+        // Give cooperative cancellation a chance to reap a helper and close files.
+        // A hard timeout remains for a stalled decoder.
+        std::thread::sleep(Duration::from_millis(750));
         #[cfg(unix)]
         unsafe {
             if libc::getpgrp() == libc::getpid() {
@@ -221,8 +232,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         std::process::exit(124);
     });
-    let result = std::panic::catch_unwind(|| run(&dir, &req))
+    let result = std::panic::catch_unwind(|| run(&dir, &req, &cancelled))
         .unwrap_or_else(|_| Err("Native worker failed; no result published".into()));
+    let result=if cancelled.load(Ordering::Relaxed){Err("Media worker exceeded time limit".into())}else{result};
     let (mut response, status) = match result {
         Ok(v) => (v, 0),
         Err(e) => (json!({"error":e}), 1),

@@ -104,9 +104,25 @@ pub fn create_private_dir(parent: &Path) -> Result<PathBuf, String> {
     Err("Could not reserve a temporary directory".into())
 }
 pub fn publish_new(tmp: &Path, to: &Path) -> Result<(), String> {
-    // Hard-link is atomic and fails rather than replacing a file created meanwhile.
-    // Same filesystem: the temp directory lives next to the destination.
-    fs::hard_link(tmp, to).map_err(|e| format!("Cannot publish without overwriting: {e}"))
+    // Atomic no-replace moves where available, safe hard-link fallback.
+    // Staging always lives next to the destination on the same filesystem.
+    #[cfg(target_os="linux")] {
+        use std::os::unix::ffi::OsStrExt;
+        let a=std::ffi::CString::new(tmp.as_os_str().as_bytes()).map_err(|e|e.to_string())?;
+        let b=std::ffi::CString::new(to.as_os_str().as_bytes()).map_err(|e|e.to_string())?;
+        let r=unsafe{libc::renameat2(libc::AT_FDCWD,a.as_ptr(),libc::AT_FDCWD,b.as_ptr(),libc::RENAME_NOREPLACE)};
+        if r==0{return Ok(())}
+        let e=std::io::Error::last_os_error();
+        if !matches!(e.raw_os_error(),Some(libc::ENOSYS|libc::EINVAL|libc::EOPNOTSUPP)){return Err(format!("Cannot publish without overwriting: {e}"))}
+    }
+    #[cfg(windows)] {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name="kernel32")] unsafe extern "system" {fn MoveFileExW(from:*const u16,to:*const u16,flags:u32)->i32;}
+        let a:Vec<_>=tmp.as_os_str().encode_wide().chain([0]).collect();
+        let b:Vec<_>=to.as_os_str().encode_wide().chain([0]).collect();
+        if unsafe{MoveFileExW(a.as_ptr(),b.as_ptr(),8)}!=0{return Ok(())}else{return Err(format!("Cannot publish without overwriting: {}",std::io::Error::last_os_error()))}
+    }
+    #[cfg(not(windows))] fs::hard_link(tmp, to).map_err(|e| format!("Cannot publish without overwriting: {e}"))
 }
 pub fn save_new(to: &Path, data: &[u8]) -> Result<(), String> {
     let dir = create_private_dir(to.parent().ok_or("No parent directory")?)?;

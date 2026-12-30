@@ -19,13 +19,23 @@ jobs:
       - run: cargo build --release --locked -p outtake-mcp
       - run: python3 crates/mcp/tests/stdio_smoke.py target/release/outtake-mcp
       - run: python3 -m venv sdk-env && sdk-env/bin/pip install mcp==1.29.0 && sdk-env/bin/python crates/mcp/tests/sdk_smoke.py target/release/outtake-mcp
+  windows-check:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked --workspace --all-targets --features outtake-mcp/media
+      - run: cargo build --locked -p outtake-mcp
+      - run: python crates/mcp/tests/stdio_smoke.py target/debug/outtake-mcp.exe
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: sudo apt-get update && sudo apt-get install -y nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers patchelf libxkbcommon-dev libx11-dev libwayland-dev mesa-vulkan-drivers
+      - run: sudo apt-get update && sudo apt-get install -y nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers patchelf libxkbcommon-dev libx11-dev libwayland-dev mesa-vulkan-drivers xvfb xdotool imagemagick x11-utils ffmpeg
       - uses: actions/cache@v4
         id: ffmpeg
         with:
@@ -57,10 +67,36 @@ jobs:
           mkdir -p "$RUNNER_TEMP/outtake-release" "$RUNNER_TEMP/outtake-home" "$RUNNER_TEMP/xdg"
           chmod 700 "$RUNNER_TEMP/xdg"
           tar -xJf dist/outtake-*-linux-x86_64.tar.xz -C "$RUNNER_TEMP/outtake-release"
+          bash tools/install-smoke.sh "$RUNNER_TEMP"/outtake-release/outtake-*
           HOME="$RUNNER_TEMP/outtake-home" bash "$RUNNER_TEMP"/outtake-release/outtake-*/install.sh
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
           python3 crates/mcp/tests/stdio_smoke.py "$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp" --media --film
+          python3 crates/mcp/tests/hardening.py "$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp"
           OUTTAKE_TEST_MCP="$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp" cargo test --locked -p outtake-mcp-setup real_packaged_broker_handshake
+      - name: Native MCP memory and worker teardown
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg" LP_NUM_THREADS=2
+          python3 crates/mcp/tests/memory_bench.py "$RUNNER_TEMP/outtake-home/.local/bin/outtake-mcp" "$RUNNER_TEMP/outtake-memory" "$RUNNER_TEMP/outtake-memory.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outtake-mcp-memory
+          path: ${{ runner.temp }}/outtake-memory.json
+          if-no-files-found: error
+      - name: Native Linux editor visual QA
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/outtake-home" XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg" LP_NUM_THREADS=2
+          xvfb-run -a -s '-screen 0 1360x850x24' bash tools/visual-smoke.sh "$HOME/.local/bin/outtake" "$HOME/.local/bin/outtake-mcp" "$RUNNER_TEMP/outtake-ui"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outtake-native-ui-qa
+          path: |
+            ${{ runner.temp }}/outtake-ui/*.png
+            ${{ runner.temp }}/outtake-ui/window-properties.txt
+            ${{ runner.temp }}/outtake-ui/native.log
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: outtake-linux
@@ -68,7 +104,7 @@ jobs:
           if-no-files-found: error
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [broker, linux]
+    needs: [broker, linux, windows-check]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -44,7 +44,7 @@ def main():
   t=threading.Thread(target=watch);t.start()
   try:r=action()
   finally:end.set();t.join()
-  time.sleep(.1);row={'stage':label,'elapsed':round(time.monotonic()-start,3),'peak_kib':dict(peaks),'broker_idle':status(c.p.pid),'children':list(children(c.p.pid)),'result':r,'samples':samples};rows.append(row);print(json.dumps(row),flush=True);return r
+  time.sleep(.1);assert not children(c.p.pid),f'Worker process retained after {label}';row={'stage':label,'elapsed':round(time.monotonic()-start,3),'peak_kib':dict(peaks),'broker_idle':status(c.p.pid),'children':list(children(c.p.pid)),'result':r,'samples':samples};rows.append(row);print(json.dumps(row),flush=True);return r
  def render(path,kind,seconds,rev,w=1920,h=1080):
   dest=root/path
   if dest.exists():raise FileExistsError(f'Refusing to overwrite {dest}; choose a different report filename')
@@ -56,7 +56,7 @@ def main():
   assert dest.exists();return {'status':r,'file_bytes':dest.stat().st_size,'sha256':hashlib.sha256(dest.read_bytes()).hexdigest()}
  try:
   assert not children(c.p.pid)
-  rows.append({'stage':'idle initial','measure':idle_measure(c),'children':list(children(c.p.pid))});print(rows[-1],flush=True)
+  rows.append({'stage':'idle initial','measure':idle_measure(c),'children':list(children(c.p.pid))});print(rows[-1],flush=True);assert rows[-1]['measure'].get('rss_kib',0)<64*1024,rows[-1]
   p=c.call('project_create',{'name':'Diagnostic','width':1920,'height':1080,'fps':{'n':30,'d':1}});rev=p['revision']
   m=record('probe and import',lambda:c.call('asset_import',{'path':'diagnostic.mp4','expected_revision':rev}));rev=m['revision'];rev=c.call('edit_batch',{'expected_revision':rev,'operations':[{'op':'place_media','media_id':m['media_id'],'at':0,'track_id':1}]})['revision']
   c.call('project_save',{'path':f'fixture-{time.time_ns()}.outtake','expected_revision':rev})
@@ -73,6 +73,6 @@ def main():
   rev=c.call('edit_batch',{'expected_revision':rev,'operations':ops})['revision']
   record('1080p30 ten sequential sources',lambda:render(f'{report.stem}-multi.mp4','Film',10,rev))
   assert not children(c.p.pid)
-  rows.append({'stage':'idle final','measure':idle_measure(c),'children':list(children(c.p.pid))});print(rows[-1],flush=True);c.finish()
+  rows.append({'stage':'idle final','measure':idle_measure(c),'children':list(children(c.p.pid))});print(rows[-1],flush=True);assert rows[-1]['measure'].get('rss_kib',0)<64*1024,rows[-1];c.finish()
  finally:c.close();report.write_text(json.dumps(rows,indent=2))
 if __name__=='__main__':main()

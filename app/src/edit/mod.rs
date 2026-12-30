@@ -39,24 +39,24 @@ pub enum Goal { /// Only onto the shelf.
     Fill(Id) }
 #[derive(Clone, Debug)]
 pub enum Pick { Media(Goal), Open, SaveAs, Export, Lut(Id, Id), Shader(Id, Id), Folder, Speech, Lines, AiRoot }
-enum News { Said(String), Found(Result<import::Found, (PathBuf, String)>, Goal), Read, Picked(Pick, Vec<PathBuf>), Worked(&'static str, Option<tools::Then>) }
+enum News { Said(String), Found(u64, Result<import::Found, (PathBuf, String)>, Goal), Read(u64), Picked(u64, Pick, Vec<PathBuf>), Worked(u64, &'static str, Option<tools::Then>) }
 
-pub enum Dialog { Export(Box<dialogs::Export>), Settings, Ai(Box<ai_setup::Setup>), Keys, Unsaved(After), New, Lost }
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum After { Quit, Home, New(u32, u32), Pick }
+pub enum Dialog { Export(Box<dialogs::Export>), Settings, Ai(Box<ai_setup::Setup>), Keys, Unsaved(After), QuitExport, New, Lost }
+#[derive(Clone, PartialEq, Debug)]
+pub enum After { Quit, Home, New(u32, u32), Open(PathBuf, Vec<PathBuf>) }
 pub struct Toast { pub text: String, pub bad: bool, pub since: Instant, pub open: Option<PathBuf>, /// A fault worth telling: with a button that copies the details.
     pub fault: bool }
 
-pub struct Open { pub p: Arc<Project>, pub path: Option<PathBuf>, pub saved: Arc<Project>, pub undo: Vec<Step>, pub redo: Vec<Step> }
+pub struct Open { pub p: Arc<Project>, pub path: Option<PathBuf>, pub saved: Arc<Project>, pub saved_disk: Option<u64>, pub undo: Vec<Step>, pub redo: Vec<Step> }
 pub struct Editor {
     pub st: Stage, pub set: Settings, saved_set: Settings, set_at: Instant, pub open: Option<Open>, pub player: Player, pub comp: Comp, pub feed: Feed, pub strips: Strips, pub tiles: tiles::Tiles,
     pub t: T, pub sel: Vec<Id>, pub spot: Spot, /// The keys that are chosen: clip and time counted from its start.
     pub keys: Vec<(Id, T)>, pub aim: Option<Aim>, pub tab: Option<Tab>, pub line: timeline::Line, pub look: preview::View, pub carry: Option<library::Carry>,
     pub clip_board: Vec<(Id, Clip)>, pub fx_board: Option<Clip>, last: Option<(u64, Instant)>, held: bool, jumped: bool,
-    pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
+    pub dialog: Option<Dialog>, pub toasts: Vec<Toast>, pub jobs: Vec<export::Task>, tx: mpsc::Sender<News>, rx: mpsc::Receiver<News>, pub busy: usize, generation: u64, import_cancel: Arc<std::sync::atomic::AtomicBool>, picking: bool, aside: Instant, aside_p: Option<Arc<Project>>, after: Option<After>, quit: bool, pub lost: Vec<store::Saved>, pub recents: Vec<store::Recent>, pub zen: bool, pub typing: bool, pub focus_text: bool, /// The newest effect should be seen in the panel.
     pub focus_fx: bool, front: bool, /// The shader that is being written: its clip and its effect.
     pub code: Option<(Id, Id)>, pub loops: bool, pub speed: f64, pub works: Vec<tools::Work>, /// Light copies: being made, and waiting.
-    pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>, pub mine: Vec<mine::Mine>,
+    pub light: Option<(Id, export::Task)>, pub lights: Vec<Id>, retired_jobs:Vec<export::Task>, pub mine: Vec<mine::Mine>,
     /// What waits for a place to follow, the mask whose handles are on the picture (clip and mask), and a mask being drawn.
     kept: bool, pub follow: Option<follow::Bind>, pub mask: Option<(Id, Id)>, pub pen: Option<follow::Pen>,
 }
@@ -94,7 +94,7 @@ impl Editor {
         tests_of_faults(&st);
         let mut e = Editor {
             comp: Comp::new(st.gpu.clone()), feed, strips: Strips::new(move || w2()), tiles: tiles::Tiles::default(), player, saved_set: set.clone(), set, set_at: Instant::now(), open: None, t: 0, sel: vec![], spot: Spot::None, keys: vec![], aim: None, tab: Some(Tab::Media), line: Default::default(), look: Default::default(), carry: None,
-            kept: true, follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], mine: mine::load(), st,
+            kept: true, follow: None, mask: None, pen: None, clip_board: vec![], fx_board: None, last: None, held: false, jumped: false, dialog: None, toasts: vec![], jobs: vec![], tx, rx, busy: 0, generation: 0, import_cancel:Arc::new(std::sync::atomic::AtomicBool::new(false)), picking: false, aside: Instant::now(), aside_p: None, after: None, quit: false, lost: store::lost(), recents: store::recents(), zen: false, typing: false, focus_text: false, focus_fx: false, front: false, code: None, loops: false, speed: 1.0, works: vec![], light: None, lights: vec![], retired_jobs:vec![], mine: mine::load(), st,
         };
         if !diary::before(&store::alive).is_empty() { e.fail(tr("Last time the app stopped by itself. The details can be copied and sent to whoever can help.")); }
         e
@@ -130,8 +130,8 @@ impl Editor {
         if self.aim.is_some_and(|a| p.clip(a.clip).is_none_or(|c| c.anim(a.prop).is_none())) { self.aim = None; }
         match self.spot { Spot::Cut(c) if p.clip(c).is_none_or(|c| c.cut.is_none()) => self.spot = Spot::None, Spot::Track(t) if p.track(t).is_none() => self.spot = Spot::None, Spot::Mark(m) if m >= p.marks.len() => self.spot = Spot::None, _ => {} }
     }
-    pub fn undo(&mut self) { let Some(o) = &mut self.open else { return }; let Some(s) = o.undo.pop() else { return }; o.redo.push(Step { name: s.name.clone(), p: std::mem::replace(&mut o.p, s.p), sel: std::mem::replace(&mut self.sel, s.sel) }); self.last = None; self.clean(); }
-    pub fn redo(&mut self) { let Some(o) = &mut self.open else { return }; let Some(s) = o.redo.pop() else { return }; o.undo.push(Step { name: s.name.clone(), p: std::mem::replace(&mut o.p, s.p), sel: std::mem::replace(&mut self.sel, s.sel) }); self.last = None; self.clean(); }
+    pub fn undo(&mut self) { let Some(o) = &mut self.open else { return }; let Some(s) = o.undo.pop() else { return }; let old = o.p.clone(); o.redo.push(Step { name: s.name.clone(), p: std::mem::replace(&mut o.p, s.p), sel: std::mem::replace(&mut self.sel, s.sel) }); self.last = None; self.clean(); self.media_changes(&old); }
+    pub fn redo(&mut self) { let Some(o) = &mut self.open else { return }; let Some(s) = o.redo.pop() else { return }; let old = o.p.clone(); o.undo.push(Step { name: s.name.clone(), p: std::mem::replace(&mut o.p, s.p), sel: std::mem::replace(&mut self.sel, s.sel) }); self.last = None; self.clean(); self.media_changes(&old); }
     pub fn dirty(&self) -> bool { self.open.as_ref().is_some_and(|o| !Arc::ptr_eq(&o.p, &o.saved) && *o.p != *o.saved) }
     pub fn edit(&mut self, name: &str, id: Id, key: Option<u64>, f: impl FnOnce(&mut Clip)) { self.change(name, key, |p| if let Some(c) = p.clip_mut(id) { f(c) }) }
 
@@ -305,22 +305,26 @@ impl Editor {
             Pick::AiRoot => desk::Ask { title: tr("Choose project folder").into(), folder: true, ..blank },
             Pick::Folder => desk::Ask { title: tr("Choose a folder").into(), folder: true, ..blank },
         };
-        let (tx, wake) = (self.tx.clone(), self.st.wake.clone());
-        std::thread::spawn(move || { let v = desk::choose(&ask); let _ = tx.send(News::Picked(what, v)); wake(); });
+        let (tx, wake, generation) = (self.tx.clone(), self.st.wake.clone(), self.generation);
+        std::thread::spawn(move || { let v = desk::choose(&ask); let _ = tx.send(News::Picked(generation, what, v)); wake(); });
     }
     /// Finds out in the background what these files are, one after the other so that they keep their order.
     pub fn bring(&mut self, files: Vec<PathBuf>, goal: Goal) {
-        let v = import::gather(&files);
-        if let Some(p) = v.iter().find(|p| matches!(import::ext(p).as_str(), "srt" | "vtt")) { let p = p.clone(); self.read_lines(&p); return; }
-        if let Some(p) = v.iter().find(|p| import::ext(p) == store::EXT) { let p = p.clone(); self.load(&p); return; }
+        let mut v = import::gather(&files);
+        let projects: Vec<_> = v.iter().filter(|p| import::ext(p) == store::EXT).cloned().collect();
+        if projects.len() > 1 { self.say(tr("Open one project at a time"), true); return; }
+        if let Some(p) = projects.into_iter().next() { v.retain(|f| *f != p); self.next(After::Open(p, v)); return; }
+        let captions: Vec<_> = v.iter().filter(|p| matches!(import::ext(p).as_str(), "srt" | "vtt")).cloned().collect();
+        v.retain(|p| !captions.contains(p));
+        for p in captions { if self.open.is_some() { self.read_lines(&p); } }
         if v.is_empty() { return; }
         self.set.picked = v[0].parent().map(Into::into).or(self.set.picked.take());
         self.busy += 1;
-        let (tx, wake) = (self.tx.clone(), self.st.wake.clone());
+        let (tx, wake, generation, cancelled) = (self.tx.clone(), self.st.wake.clone(), self.generation,self.import_cancel.clone());
         std::thread::spawn(move || {
             let mut goal = goal;
-            for f in v { let r = import::find(&f).map_err(|e| (f, e)); let long = r.as_ref().map_or(0, |x| if x.media.endless() { 4 * SEC } else { x.media.long }); let _ = tx.send(News::Found(r, goal)); if let Goal::Lay(t, _) = &mut goal { *t += long; } wake(); }
-            let _ = tx.send(News::Read);
+            for f in v { if cancelled.load(std::sync::atomic::Ordering::Relaxed){break;} let r = import::find(&f).map_err(|e| (f, e)); let long = r.as_ref().map_or(0, |x| if x.media.endless() { 4 * SEC } else { x.media.long }); let _ = tx.send(News::Found(generation, r, goal)); if let Goal::Lay(t, _) = &mut goal { *t += long; } wake(); }
+            let _ = tx.send(News::Read(generation));
             wake();
         });
     }
@@ -332,18 +336,18 @@ impl Editor {
         while let Ok(n) = self.rx.try_recv() {
             match n {
                 News::Said(s) => { self.front = true; if let Some(f) = s.strip_prefix("take ") { self.dropped(vec![f.into()], None); } }
-                News::Worked(id, then) => { self.works.retain(|w| w.id() != id); if let Some(f) = then && self.open.is_some() { f(self); } }
-                News::Read => self.busy = self.busy.saturating_sub(1),
-                News::Found(Err((f, e)), _) => self.fail(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e))),
-                News::Found(Ok(f), g) => { if self.open.is_some() { let first = self.p().end() == 0; self.arrived(f, g); if first && self.p().end() > 0 { self.line.fit = true; } } }
-                News::Picked(what, v) => {
+                News::Worked(generation, id, then) if generation == self.generation => { self.works.retain(|w| w.id() != id); if let Some(f) = then && self.open.is_some() { f(self); } }
+                News::Read(generation) if generation == self.generation => self.busy = self.busy.saturating_sub(1),
+                News::Found(generation, Err((f, e)), _) if generation == self.generation => self.fail(format!("{}: {}", f.file_name().unwrap_or_default().to_string_lossy(), i18n::find(&e))),
+                News::Found(generation, Ok(f), g) if generation == self.generation => { if self.open.is_some() { let first = self.p().end() == 0; self.arrived(f, g); if first && self.p().end() > 0 { self.line.fit = true; } } }
+                News::Picked(generation, what, v) if generation == self.generation => {
                     self.picking = false;
-                    let Some(first) = v.first().cloned() else { continue };
+                    let Some(first) = v.first().cloned() else { if matches!(what, Pick::SaveAs) { self.after = None; } continue };
                     match what {
                         Pick::Media(g) => self.bring(v, g),
-                        Pick::Open => { self.load(&first); }
+                        Pick::Open => { self.next(After::Open(first, vec![])); }
                         Pick::SaveAs => { let good = self.save_to(&first); if let Some(a) = self.after.take() && good { self.then(a); } }
-                        Pick::Export => if let Some(Dialog::Export(e)) = &mut self.dialog { self.set.folder = first.parent().map(Into::into); e.order.path = first; },
+                        Pick::Export => if let Some(Dialog::Export(e)) = &mut self.dialog { self.set.folder = first.parent().map(Into::into); e.order.path = first; e.replace=None; },
                         Pick::Shader(c, f) => match std::fs::read_to_string(&first) { Ok(s) => { if let Err(e) = outtake_render::shader::check(&s) { self.say(format!("{} {e}", tr("This shader has a mistake:")), true); } code::put(self, c, f, &s); } Err(e) => self.say(e.to_string(), true) },
                         Pick::Lut(c, f) => { let s = first.to_string_lossy().to_string(); self.edit(tr("LUT file"), c, None, |c| if let Some(f) = c.fx.iter_mut().find(|x| x.id == f) { f.text = s }); }
                         Pick::Speech => self.adopt(first),
@@ -352,15 +356,26 @@ impl Editor {
                         Pick::AiRoot => if let Some(Dialog::Ai(s)) = &mut self.dialog { s.select_root(first); },
                     }
                 }
+                // Old import/helper/picker results may arrive after a project change.
+                _ => {}
             }
         }
     }
     fn arrived(&mut self, f: import::Found, g: Goal) {
         if let Some(t) = import::take(&f.media) { let marks = t.marks.len(); let _ = marks; }
         let first = self.p().clips().next().is_none();
+        if let Goal::Mend(id) = g {
+            let p = self.p();
+            let Some(old) = p.media(id) else { return };
+            if old.kind != f.media.kind || p.clips().filter(|c| c.what.media() == Some(id)).any(|c| {
+                let wrong_stream = matches!(c.what, What::Sound { stream, .. } if !f.media.sounds.iter().any(|s| s.stream == stream));
+                let wrong_duration = c.what.runs() && c.from.saturating_add(c.span()) > f.media.long.saturating_add(p.fps.one());
+                wrong_stream || wrong_duration || matches!(c.what, What::Keys { .. }) && f.media.take.is_none()
+            }) { self.say(tr("Replacement media does not match the clips using it"), true); return; }
+        }
         let shape = (f.media.kind == MediaKind::Film && first && matches!(g, Goal::Lay(..))).then(|| (f.media.w, f.media.h, f.media.fps));
         let sel = self.change(tr("Add files"), Some(77), |p| {
-            if let Goal::Mend(id) = g { if let Some(m) = p.media_mut(id) { let old = m.clone(); *m = Media { id, ..f.media.clone() }; if m.sounds.is_empty() { m.sounds = old.sounds; } } return vec![]; }
+            if let Goal::Mend(id) = g { if let Some(m) = p.media_mut(id) { *m = Media { id, ..f.media.clone() }; } return vec![]; }
             // The first film decides the shape, if it lies the same way as the project.
             if let Some((w, h, fps)) = shape && w > 0 && h > 0 && (w > h) == (p.w > p.h) { let k = (2160.0 / w.min(h) as f32).min(1.0); (p.w, p.h) = (((w as f32 * k) as u32).max(16) & !1, ((h as f32 * k) as u32).max(16) & !1); if let Some(f) = fps { p.fps = Fps::near(f.f().clamp(23.0, 60.0)); } }
             let id = p.add_media(f.media.clone());
@@ -370,8 +385,19 @@ impl Editor {
             if let Goal::Lay(t, on) = g { let v = lay_media(p, id, t, on); if let Some(c) = cam { lay_camera(p, c, &v); } v } else { vec![] }
         });
         if !sel.is_empty() { self.sel = sel; self.spot = Spot::None; }
+        if let Goal::Mend(id) = g { self.invalidate_media(id); }
         self.takes();
-        if let Goal::Mend(id) = g { self.feed.forget(id); self.strips.forget(id); self.tiles.strip.forget(id); }
+    }
+    fn invalidate_media(&mut self, id: Id) {
+        if self.light.as_ref().is_some_and(|(m, _)| *m == id) { if let Some((_, job)) = self.light.take() { job.stop(); self.retired_jobs.push(job); } }
+        self.lights.retain(|m| *m != id);
+        self.feed.forget(id); self.strips.forget(id); self.tiles.strip.forget(id);
+        self.jumped = true;
+    }
+    fn media_changes(&mut self, old: &Project) {
+        let p = self.p().clone();
+        for m in &old.media { if p.media(m.id).is_none_or(|n| n.as_ref() != m.as_ref()) { self.invalidate_media(m.id); } }
+        self.takes();
     }
     /// The notes that belong to recordings.
     fn takes(&mut self) { let p = self.p().clone();
@@ -384,12 +410,13 @@ impl Editor {
         match crate::sample::make() { Some(p) => { let p = Arc::new(p); self.begin(p.clone(), None, p); self.tab = Some(Tab::Effects); self.play(1.0); } None => self.say(tr("The example could not be written to the disk"), true) }
     }
     fn begin(&mut self, p: Arc<Project>, path: Option<PathBuf>, saved: Arc<Project>) {
+        self.generation = self.generation.wrapping_add(1); self.import_cancel.store(true,std::sync::atomic::Ordering::Relaxed); self.import_cancel=Arc::new(std::sync::atomic::AtomicBool::new(false)); self.busy = 0; self.picking = false; self.after = None;
         self.player.stop();
         self.t = 0;
         self.sel.clear();
         (self.spot, self.aim) = (Spot::None, None);
         self.keys.clear();
-        if let Some((_, j)) = self.light.take() { j.stop(); }
+        if let Some((_, j)) = self.light.take() { j.stop(); self.retired_jobs.push(j); }
         self.lights.clear();
         self.works.clear();
         (self.follow, self.mask, self.pen) = (None, None, None);
@@ -399,24 +426,27 @@ impl Editor {
         let w = self.st.wake.clone();
         self.strips = Strips::new(move || w());
         self.tiles.strip = Default::default();
-        self.open = Some(Open { p, path, saved, undo: vec![], redo: vec![] });
+        let saved_disk = path.as_deref().and_then(store::fingerprint);
+        self.open = Some(Open { p, path, saved, saved_disk, undo: vec![], redo: vec![] });
         self.line = timeline::Line::default();
         self.takes();
         self.jumped = true;
     }
     pub fn load(&mut self, path: &Path) -> bool {
-        match store::open(path) {
-            Ok(p) => { let p = Arc::new(p); store::remember(&p, path); self.begin(p.clone(), Some(path.into()), p); let gone = self.p().media.iter().filter(|m| !Path::new(&m.path).exists()).count(); if gone > 0 { self.say(format!("{} {gone}", tr("Files that are missing, shown under Media:")), true); } true }
+        match store::open_checked(path) {
+            Ok((p, disk)) => { let p = Arc::new(p); store::all_good(); self.aside_p = None; store::remember(&p, path); self.begin(p.clone(), Some(path.into()), p); if let Some(o) = &mut self.open { o.saved_disk = Some(disk); } let gone = self.p().media.iter().filter(|m| !Path::new(&m.path).exists()).count(); if gone > 0 { self.say(format!("{} {gone}", tr("Files that are missing, shown under Media:")), true); } true }
             Err(e) => { self.fail(i18n::find(&e).to_string()); false }
         }
     }
-    pub fn recover(&mut self, n: usize) { let s = self.lost.remove(n); let old = Arc::new(Project::new("", 16, 16, Fps::new(60))); let p = Arc::new(s.project); store::put_aside(&p, s.path.as_deref()); self.begin(p, s.path, old); let _ = std::fs::remove_file(s.file); }
+    pub fn recover(&mut self, n: usize) { let s = self.lost.remove(n); let old = Arc::new(Project::new("", 16, 16, Fps::new(60))); let p = Arc::new(s.project); let kept=store::put_aside(&p, s.path.as_deref()); self.begin(p, s.path, old); if kept {let _=std::fs::remove_file(s.file);}else{self.say(tr("The original recovery file has been retained"),true);} }
     pub fn save(&mut self) { match self.open.as_ref().and_then(|o| o.path.clone()) { Some(p) => { let good = self.save_to(&p); if let Some(a) = self.after.take() && good { self.then(a); } } None => self.pick(Pick::SaveAs) } }
     fn save_to(&mut self, path: &Path) -> bool {
         let Some(o) = &mut self.open else { return true };
-        if o.path.as_deref() != Some(path) && let Some(n) = path.file_stem() { Arc::make_mut(&mut o.p).name = n.to_string_lossy().into(); }
-        match store::save(&o.p, path) {
-            Ok(()) => { o.saved = o.p.clone(); o.path = Some(path.into()); store::all_good(); self.aside_p = None; store::remember(&o.p, path); let f = store::face(path); self.portrait(&f); self.say(tr("Saved"), false); true }
+        let mut candidate=o.p.clone();
+        if o.path.as_deref() != Some(path) && let Some(n) = path.file_stem() { Arc::make_mut(&mut candidate).name = n.to_string_lossy().into(); }
+        let expected = (o.path.as_deref() == Some(path)).then_some(o.saved_disk);
+        match store::save_checked(&candidate, path, expected) {
+            Ok(disk) => { o.p=candidate; o.saved_disk = Some(disk); o.saved = o.p.clone(); o.path = Some(path.into()); store::all_good(); self.aside_p = None; store::remember(&o.p, path); let f = store::face(path); self.portrait(&f); self.say(tr("Saved"), false); true }
             Err(e) => { self.fail(format!("{} {}", tr("It could not be saved:"), if store::full(&e) { tr("The disk is full") } else { &e })); false }
         }
     }
@@ -431,19 +461,20 @@ impl Editor {
         let _ = export::picture(to, w, h, &g.read(&out));
         self.tiles.faces.remove(to);
     }
-    pub fn next(&mut self, a: After) { if self.dirty() { self.dialog = Some(Dialog::Unsaved(a)); } else { self.then(a); } }
+    pub fn next(&mut self, a: After) { if a==After::Quit && self.jobs.iter().any(|j|!j.progress.stop.load(std::sync::atomic::Ordering::Relaxed)){self.dialog=Some(Dialog::QuitExport);return;} if self.dirty() { self.dialog = Some(Dialog::Unsaved(a)); } else { self.then(a); } }
     pub fn save_then(&mut self, a: After) { self.after = Some(a); self.save(); }
     pub fn then(&mut self, a: After) {
+        if let After::Open(path, files) = &a { if self.load(path) && !files.is_empty() { self.bring(files.clone(), Goal::Keep); } return; }
         store::all_good();
         self.aside_p = None;
         match a {
             After::Quit => self.quit = true,
-            After::Home => { self.player.stop(); self.open = None; self.recents = store::recents(); self.lost = store::lost(); }
+            After::Home => { self.player.stop(); self.open = None; self.generation = self.generation.wrapping_add(1); self.import_cancel.store(true,std::sync::atomic::Ordering::Relaxed); self.import_cancel=Arc::new(std::sync::atomic::AtomicBool::new(false)); self.busy = 0; self.picking = false; self.works.clear(); if let Some((_,j))=self.light.take(){j.stop();self.retired_jobs.push(j);} self.recents = store::recents(); self.lost = store::lost(); }
             After::New(w, h) => self.start(w, h),
-            After::Pick => { self.open = None; self.pick(Pick::Open) }
+            After::Open(..) => unreachable!()
         }
     }
-    pub fn ask_export(&mut self) { if self.p().end() == 0 { self.say(tr("There is nothing on the timeline yet"), false); return; } if self.player.playing() { self.player.stop(); } self.dialog = Some(Dialog::Export(Box::new(dialogs::Export::new(self)))); }
+    pub fn ask_export(&mut self) { if !self.jobs.is_empty() { self.say(tr("Finish the current export first"), true); return; } if self.p().end() == 0 { self.say(tr("There is nothing on the timeline yet"), false); return; } if self.player.playing() { self.player.stop(); } self.dialog = Some(Dialog::Export(Box::new(dialogs::Export::new(self)))); }
     pub fn record(&mut self) {
         self.player.stop();
         let Ok(me) = std::env::current_exe() else { return };
@@ -463,7 +494,7 @@ impl Editor {
                 match (k, m.shift) {
                     (Key::Comma, _) => self.dialog = Some(Dialog::Settings),
                     (Key::Q | Key::W, _) => self.next(After::Quit),
-                    (Key::O, _) => self.next(After::Pick),
+                    (Key::O, _) => self.pick(Pick::Open),
                     (Key::N, _) => if self.open.is_some() { self.dialog = Some(Dialog::New) } else { self.start(1920, 1080) },
                     _ if self.open.is_none() => {}
                     (Key::Z, false) => self.undo(), (Key::Z, true) | (Key::Y, _) => self.redo(),
@@ -579,14 +610,14 @@ impl Face for Editor {
         Some(Duration::from_millis(if self.dirty() || self.set != self.saved_set { 1500 } else { 8000 }))
     }
     fn dropped(&mut self, files: Vec<PathBuf>, at: Option<Pos2>) {
-        if self.open.is_none() { if files.iter().any(|f| import::ext(f) == store::EXT) { let f = files.into_iter().find(|f| import::ext(f) == store::EXT).unwrap(); self.load(&f); return; } self.start(1920, 1080); self.bring(files, Goal::Lay(0, None)); return; }
+        if self.open.is_none() { if files.iter().any(|f| import::ext(f) == store::EXT) { self.bring(files, Goal::Keep); return; } self.start(1920, 1080); self.bring(files, Goal::Lay(0, None)); return; }
         let goal = at.and_then(|p| self.line.place(p)).map_or(if self.p().clips().next().is_none() { Goal::Lay(0, None) } else { Goal::Keep }, |(t, on)| Goal::Lay(t, on));
         self.bring(files, goal);
     }
     fn close(&mut self) -> bool { self.next(After::Quit); self.quit }
     fn done(&self) -> bool { self.quit }
     fn rescue(&mut self) { if self.dirty() && let Some(o) = &self.open { store::put_aside(&o.p, o.path.as_deref()); } }
-    fn bye(&mut self, size: egui::Vec2, maximized: bool) { self.player.stop(); if !maximized { self.set.window = Some([size.x, size.y]); } self.set.maximized = maximized; self.set.save(); if !self.dirty() { store::all_good(); } for j in &self.jobs { j.stop(); } while self.jobs.iter_mut().any(|j| j.finished().is_none() && j.share() < 0.0) {} }
+    fn bye(&mut self, size: egui::Vec2, maximized: bool) { self.player.stop(); if !maximized { self.set.window = Some([size.x, size.y]); } self.set.maximized = maximized; self.set.save(); if !self.dirty() { store::all_good(); } for j in &self.jobs { j.stop(); } for j in &mut self.jobs { let _ = j.join(); } for j in &mut self.retired_jobs { j.stop(); let _=j.join(); } if let Some((_, mut j)) = self.light.take() { j.stop(); let _ = j.join(); } }
     fn zoom(&self) -> f32 { if self.set.large { 1.2 } else { 1.0 } }
 }
 
@@ -641,12 +672,13 @@ impl Editor {
     }
     /// One light copy after the other, and none while a film is written.
     fn lighten(&mut self) {
+        self.retired_jobs.retain_mut(|j|j.finished().is_none());
         if let Some((id, t)) = &mut self.light && let Some(r) = t.finished() {
             let (id, path) = (*id, t.order.path.clone());
             self.light = None;
             match r { Ok(()) => { self.feed.light.insert(id, path); } Err(e) if e == export::STOPPED => {} Err(e) => self.fail(format!("{} {}", tr("The light copy failed:"), i18n::find(&e))) }
         }
-        if self.light.is_none() && self.jobs.is_empty() && !self.lights.is_empty() && self.open.is_some() {
+        if self.light.is_none() && self.jobs.is_empty() && self.retired_jobs.is_empty() && !self.lights.is_empty() && self.open.is_some() {
             let id = self.lights.remove(0);
             let w = self.st.wake.clone();
             if let Some(m) = self.p().media(id).cloned() && let Some(t) = export::Task::light(self.st.gpu.clone(), (*m).clone(), move || w()) { self.light = Some((id, t)); }

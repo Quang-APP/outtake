@@ -7,7 +7,7 @@ pub const RATE: i64 = 48_000;
 pub struct Listener {
     input: Input, stream: usize, codec: *mut sys::AVCodecContext, swr: *mut sys::SwrContext, from: (i32, i32, i32), tb: sys::AVRational, start: i64,
     packet: *mut sys::AVPacket, buf: Vec<f32>, at: usize, /// Where the next sample that is handed out belongs.
-    pos: i64, drop: i64, synced: bool, drained: bool, flushed: bool,
+    pos: i64, drop: i64, synced: bool, drained: bool, flushed: bool, strict: bool,
 }
 unsafe impl Send for Listener {}
 impl Listener {
@@ -21,13 +21,14 @@ impl Listener {
             let dec = sys::avcodec_find_decoder(par.codec_id);
             if dec.is_null() { return err("this kind of sound can't be read"); }
             let codec = sys::avcodec_alloc_context3(dec);
-            let l = Listener { stream, codec, swr: null_mut(), from: (0, 0, 0), tb: s.time_base, start: input.start(), input, packet: sys::av_packet_alloc(), buf: vec![], at: 0, pos: 0, drop: 0, synced: false, drained: false, flushed: false };
+            let l = Listener { stream, codec, swr: null_mut(), from: (0, 0, 0), tb: s.time_base, start: input.start(), input, packet: sys::av_packet_alloc(), buf: vec![], at: 0, pos: 0, drop: 0, synced: false, drained: false, flushed: false, strict: false };
             ok(sys::avcodec_parameters_to_context(codec, par))?;
             (*codec).pkt_timebase = l.tb;
             ok(sys::avcodec_open2(codec, dec, null_mut()))?;
             Ok(l)
         }
     }
+    pub fn strict(mut self) -> Self { self.strict = true; self }
     fn fill(&mut self) -> Result<bool> {
         unsafe {
             let raw = Raw::new();
@@ -69,13 +70,15 @@ impl Listener {
                     self.convert(null(), 0)?;
                     return Ok(!self.buf.is_empty());
                 }
-                if r != AGAIN { continue; }
+                if r != AGAIN { if self.strict { return Err(say(r)); } continue; }
                 loop {
-                    if sys::av_read_frame(self.input.0, self.packet) < 0 { self.drained = true; sys::avcodec_send_packet(self.codec, null()); break; }
+                    let r = sys::av_read_frame(self.input.0, self.packet);
+                    if r < 0 { if self.strict && r != EOF { return Err(say(r)); } self.drained = true; sys::avcodec_send_packet(self.codec, null()); break; }
                     if (*self.packet).stream_index as usize != self.stream { sys::av_packet_unref(self.packet); continue; }
                     // A damaged piece is left out; the rest goes on.
-                    sys::avcodec_send_packet(self.codec, self.packet);
+                    let r = sys::avcodec_send_packet(self.codec, self.packet);
                     sys::av_packet_unref(self.packet);
+                    if self.strict && r < 0 && r != AGAIN { return Err(say(r)); }
                     break;
                 }
             }
@@ -104,7 +107,7 @@ impl Listener {
         unsafe {
             // Some kinds need what came a moment before to sound right.
             let ts = sys::av_rescale_q(((sample - RATE / 10).max(0) * 1_000_000) / RATE + self.start, US, self.tb);
-            if sys::av_seek_frame(self.input.0, self.stream as i32, ts, sys::AVSEEK_FLAG_BACKWARD as i32) < 0 { sys::av_seek_frame(self.input.0, self.stream as i32, 0, (sys::AVSEEK_FLAG_BACKWARD | sys::AVSEEK_FLAG_ANY) as i32); }
+            if sys::av_seek_frame(self.input.0, self.stream as i32, ts, sys::AVSEEK_FLAG_BACKWARD as i32) < 0 { let r = sys::av_seek_frame(self.input.0, self.stream as i32, 0, (sys::AVSEEK_FLAG_BACKWARD | sys::AVSEEK_FLAG_ANY) as i32); if self.strict && r < 0 { return Err(say(r)); } }
             sys::avcodec_flush_buffers(self.codec);
             if !self.swr.is_null() { sys::swr_close(self.swr); sys::swr_init(self.swr); }
         }

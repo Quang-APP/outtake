@@ -137,7 +137,7 @@ const GHOSTS: [&str; 14] = ["ghiền mì gõ", "la la school", "subscribe cho k�
 #[allow(clippy::too_many_arguments)]
 pub fn hear(model: &Model, path: &Path, stream: usize, parts: &[(f64, f64)], lang: &str, tell: &dyn Fn(f32), stop: &dyn Fn() -> bool) -> Result<Vec<Heard>, String> {
     let helper = helper().ok_or("The part that listens is missing. Install the app again.")?;
-    let dir = store::cache().join("hear");
+    let dir = std::env::var_os("OUTTAKE_HEAR_WORK").filter(|_| std::env::var_os("OUTTAKE_MCP_LOCAL_ONLY").is_some()).map(PathBuf::from).unwrap_or_else(|| store::cache().join("hear"));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let base = dir.join(format!("{}-{}", std::process::id(), store::now()));
     let wav = base.with_extension("wav");
@@ -164,6 +164,12 @@ fn run(helper: &Path, m: &Model, wav: &Path, out: &Path, lang: &str, card: bool,
     // The app's own libraries must not get into it.
     c.env_remove("LD_LIBRARY_PATH");
     #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000 | 0x4000); }
+    #[cfg(target_os="linux")] if std::env::var_os("OUTTAKE_MCP_LOCAL_ONLY").is_some(){
+        use std::os::unix::process::CommandExt;
+        let parent=std::process::id() as i32;
+        // A helper must not outlive an abruptly killed native MCP worker.
+        unsafe{c.pre_exec(move||{if libc::prctl(libc::PR_SET_PDEATHSIG,libc::SIGKILL)!=0||libc::getppid()!=parent {return Err(std::io::Error::other("Media worker ended"));}Ok(())});}
+    }
     let mut p = c.spawn().map_err(|e| format!("The part that listens did not start: {e}"))?;
     #[cfg(unix)] unsafe { libc::setpriority(libc::PRIO_PROCESS, p.id(), 10); }
     let err = p.stderr.take().unwrap();

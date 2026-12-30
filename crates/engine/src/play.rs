@@ -74,7 +74,7 @@ impl Player {
                     at += fix;
                 }
                 // Until the first sample is heard the picture waits, but not for ever.
-                None if now.duration_since(from) < Duration::from_millis(600) => { self.start = Some((now, t)); at = t; }
+                None if now.duration_since(from) < Duration::from_millis(600) => { at = t; }
                 None => {}
             }
         }

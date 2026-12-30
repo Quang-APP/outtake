@@ -80,6 +80,7 @@ impl Rec {
         match what {
             "toggle" => {
                 if self.state.on { self.tell(Do::End); }
+                else if self.state.finalizing { self.say(tr("Finishing the recording…")); }
                 else if self.state.ready { self.last = None; self.tell(Do::Begin); if self.wish.hide { self.down = true; } }
                 else { self.go = true; if self.run.is_none() || self.error.is_some() { self.open(); } }
             }

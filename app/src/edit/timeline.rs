@@ -770,15 +770,17 @@ fn tools(ui: &mut Ui, ed: &mut Editor, area: Rect) {
     let mut r = ui.new_child(egui::UiBuilder::new().id_salt("tools-right").max_rect(area.shrink2(vec2(10.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     r.spacing_mut().item_spacing.x = 2.0;
     if tool(&mut r, FIT, false, 30.0, &format!("{}\nCtrl+0", tr("Show all of it"))).clicked() { ed.line.fit = true; }
-    if tool(&mut r, ZOOM_IN, false, 30.0, "").clicked() { ed.line.zoom_by(1.5); }
+    if tool(&mut r, ZOOM_IN, false, 30.0, &format!("{}\n+ / Ctrl++", tr("Zoom in"))).clicked() { ed.line.zoom_by(1.5); }
     let (s, resp) = r.allocate_exact_size(vec2(110.0, 24.0), Sense::click_and_drag());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tr("Timeline zoom")));
+    let resp = resp.on_hover_text(format!("{} · {:.0} px/s", tr("Timeline zoom"), ed.line.goal));
     let k = ((ed.line.goal.ln() - 0.2f64.ln()) / (6000f64.ln() - 0.2f64.ln())) as f32;
     if let Some(q) = resp.interact_pointer_pos() && (resp.dragged() || resp.clicked()) { let u = ((q.x - s.left()) / s.width()).clamp(0.0, 1.0) as f64; ed.line.goal = (0.2f64.ln() + u * (6000f64.ln() - 0.2f64.ln())).exp(); }
     let h = motion::ease(r.ctx(), resp.id, resp.hovered() || resp.dragged(), 0.12);
     r.painter().rect_filled(Rect::from_center_size(s.center(), vec2(s.width(), 3.0)), 2.0, HOVER);
     r.painter().rect_filled(Rect::from_min_max(pos2(s.left(), s.center().y - 1.5), pos2(s.left() + s.width() * k, s.center().y + 1.5)), 2.0, DIM);
     r.painter().circle_filled(pos2(s.left() + s.width() * k, s.center().y), 5.5 + 1.2 * h, ON);
-    if tool(&mut r, ZOOM_OUT, false, 30.0, "").clicked() { ed.line.zoom_by(1.0 / 1.5); }
+    if tool(&mut r, ZOOM_OUT, false, 30.0, &format!("{}\n− / Ctrl+−", tr("Zoom out"))).clicked() { ed.line.zoom_by(1.0 / 1.5); }
     sep(&mut r);
     if tool(&mut r, MAGNET, ed.set.snap, 30.0, &format!("{}\nN", tr("Clips snap to each other"))).clicked() { ed.set.snap = !ed.set.snap; }
 }

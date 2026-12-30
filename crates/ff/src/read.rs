@@ -17,7 +17,7 @@ pub struct Reader {
     input: Input, codec: *mut sys::AVCodecContext, tb: sys::AVRational, start: i64,
     packet: *mut sys::AVPacket, sws: *mut sys::SwsContext, shape: (i32, i32, i32, i32, i32),
     pub card: Option<Card>, drained: bool, got: bool, cur: Option<Frame>, next: Option<Frame>, ended: bool,
-    step: i64, sar: f64,
+    step: i64, sar: f64, strict: bool,
 }
 unsafe impl Send for Reader {}
 
@@ -42,6 +42,7 @@ impl Reader {
         }
         Self::with(path, want, stream, input, None)
     }
+    pub fn strict(mut self) -> Self { self.strict = true; self }
     fn with(path: &Path, want: Want, stream: usize, input: Input, on: Option<(Card, &'static Buf)>) -> Result<Reader> {
         unsafe {
             for (n, s) in input.streams().iter().enumerate() { if n != stream { (**s).discard = sys::AVDISCARD_ALL; } }
@@ -68,7 +69,7 @@ impl Reader {
             let codec = sys::avcodec_alloc_context3(dec);
             let sar = if par.sample_aspect_ratio.num > 0 && par.sample_aspect_ratio.den > 0 { par.sample_aspect_ratio.num as f64 / par.sample_aspect_ratio.den as f64 } else { 1.0 };
             let fps = { let r = s.avg_frame_rate; if r.num > 0 && r.den > 0 { r.num as f64 / r.den as f64 } else { 30.0 } };
-            let r = Reader { path: path.into(), want, stream, tb: s.time_base, start: input.start(), input, codec, packet: sys::av_packet_alloc(), sws: null_mut(), shape: (0, 0, 0, 0, 0), card: on.map(|c| c.0), drained: false, got: false, cur: None, next: None, ended: false, step: (1e6 / fps) as i64, sar };
+            let r = Reader { path: path.into(), want, stream, tb: s.time_base, start: input.start(), input, codec, packet: sys::av_packet_alloc(), sws: null_mut(), shape: (0, 0, 0, 0, 0), card: on.map(|c| c.0), drained: false, got: false, cur: None, next: None, ended: false, step: (1e6 / fps) as i64, sar, strict: false };
             ok(sys::avcodec_parameters_to_context(codec, par))?;
             (*codec).pkt_timebase = r.tb;
             if let Some((k, b)) = on {
@@ -92,8 +93,8 @@ impl Reader {
             Err(_) | Ok(None) if self.card.is_some() && !self.got => {
                 // The card said yes and then couldn't. Once more without it.
                 let t = self.cur.as_ref().map_or(0, |c| c.t);
-                let new = Self::with(&self.path.clone(), self.want, self.stream, Input::open(&self.path)?, None)?;
-                *self = new;
+                let mut new = Self::with(&self.path.clone(), self.want, self.stream, Input::open(&self.path)?, None)?;
+                new.strict = self.strict; *self = new;
                 if t > 0 || until > 0 { self.seek(until.max(0))?; }
                 self.pull(until)
             }
@@ -112,6 +113,7 @@ impl Reader {
                 loop {
                     let r = sys::av_read_frame(self.input.0, self.packet);
                     if r < 0 {
+                        if self.strict && r != EOF { return Err(say(r)); }
                         // A recording that was cut off ends with an error, which is an end like any other.
                         self.drained = true;
                         sys::avcodec_send_packet(self.codec, null());
@@ -123,7 +125,7 @@ impl Reader {
                     (*self.codec).skip_frame = if t != NONE && t < until.saturating_sub(150_000) { sys::AVDISCARD_NONREF } else { sys::AVDISCARD_DEFAULT };
                     let r = sys::avcodec_send_packet(self.codec, self.packet);
                     sys::av_packet_unref(self.packet);
-                    if r < 0 && r != AGAIN && self.card.is_some() && !self.got { return Err(say(r)); }
+                    if r < 0 && r != AGAIN && (self.strict || self.card.is_some() && !self.got) { return Err(say(r)); }
                     break;
                 }
             }
@@ -177,7 +179,7 @@ impl Reader {
     pub fn seek(&mut self, t: i64) -> Result<()> {
         unsafe {
             let ts = sys::av_rescale_q(t + self.start, US, self.tb);
-            if sys::av_seek_frame(self.input.0, self.stream as c_int, ts, sys::AVSEEK_FLAG_BACKWARD as c_int) < 0 { sys::av_seek_frame(self.input.0, self.stream as c_int, 0, (sys::AVSEEK_FLAG_BACKWARD | sys::AVSEEK_FLAG_ANY) as c_int); }
+            if sys::av_seek_frame(self.input.0, self.stream as c_int, ts, sys::AVSEEK_FLAG_BACKWARD as c_int) < 0 { let r = sys::av_seek_frame(self.input.0, self.stream as c_int, 0, (sys::AVSEEK_FLAG_BACKWARD | sys::AVSEEK_FLAG_ANY) as c_int); if self.strict && r < 0 { return Err(say(r)); } }
             sys::avcodec_flush_buffers(self.codec);
         }
         (self.cur, self.next, self.drained, self.ended) = (None, None, false, false);

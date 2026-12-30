@@ -62,10 +62,28 @@ pub fn profile(client:Client)->Profile{
     let detected=cli_found||found_hint||exists_dir(target.as_ref().and_then(|p|p.parent()));
     Profile{client,target,detected,cli_found}
 }
+#[cfg(not(windows))]
+fn managed_version_file(path:&Path,home:&Path)->bool{
+    let Some(dir)=path.parent()else{return false};
+    let Ok(root)=home.join(".local/lib/outtake-versions").canonicalize()else{return false};
+    dir.parent()==Some(root.as_path())&&dir.join(".outtake-install").is_file()&&executable_file(&dir.join("outtake"))&&executable_file(&dir.join("outtake-mcp"))
+}
+#[cfg(not(windows))]
+fn stable_command(broker:&Path,canonical:&Path,home:&Path)->Option<PathBuf>{
+    let stable=home.join(".local/lib/outtake/outtake-mcp");
+    (broker==stable&&managed_version_file(canonical,home)).then_some(stable)
+}
 pub fn locate_broker()->Option<PathBuf>{
     let current=std::env::current_exe().ok()?.canonicalize().ok()?;
     let filename=if cfg!(windows){"outtake-mcp.exe"}else{"outtake-mcp"};
     let sibling=current.with_file_name(filename);
+    #[cfg(not(windows))]
+    if let Some(h)=home(){
+        let stable=h.join(".local/lib/outtake/outtake-mcp");
+        if executable_file(&stable) && stable.canonicalize().ok().is_some_and(|p|p==sibling||managed_version_file(&p,&h)&&managed_version_file(&current,&h)){
+            return Some(stable)
+        }
+    }
     if executable_file(&sibling){return Some(sibling);}
     // The normal current-user installer keeps the broker beside the desktop executable.
     // Never launch an arbitrary PATH executable using the same name.
@@ -94,10 +112,15 @@ impl Spec{
     pub fn new(broker:&Path,root:&Path)->Result<Self>{
         if !broker.is_absolute()||!executable_file(broker){return Err(Error::new("The Outtake MCP executable is missing."));}
         if broker.file_name()!=Some(OsStr::new(if cfg!(windows){"outtake-mcp.exe"}else{"outtake-mcp"})){return Err(Error::new("This is not the Outtake MCP executable."));}
-        let broker=broker.canonicalize().map_err(|e|Error::detail("The Outtake MCP executable is missing.",e))?;
+        let canonical=broker.canonicalize().map_err(|e|Error::detail("The Outtake MCP executable is missing.",e))?;
+        #[cfg(not(windows))]
+        let command_path=home().and_then(|h|stable_command(broker,&canonical,&h)).unwrap_or_else(||canonical.clone());
+        #[cfg(windows)]
+        let command_path=canonical.clone();
+        let broker=canonical;
         let root=root.canonicalize().map_err(|e|Error::detail("Choose an existing project folder.",e))?;
         if !root.is_dir()||root.parent().is_none(){return Err(Error::new("Choose an existing project folder, not the entire drive."));}
-        let command=config_text(&broker)?;let root_text=config_text(&root)?;
+        let command=config_text(&command_path)?;let root_text=config_text(&root)?;
         Ok(Self{broker,root,command,root_text})
     }
     pub fn broker(&self)->&Path{&self.broker}
@@ -126,9 +149,24 @@ impl Spec{
     }
     pub(crate) fn recognizes(&self,old:&str)->bool{
         if old==self.command{return true;}
-        let p=Path::new(old);p.is_absolute()&&p.canonicalize().ok().as_deref()==Some(&self.broker)
+        let p=Path::new(old);if !p.is_absolute(){return false}
+        let Ok(canonical)=p.canonicalize()else{return false};
+        if canonical==self.broker{return true}
+        #[cfg(not(windows))]
+        if let Some(h)=home(){if canonical.file_name()==Some(OsStr::new("outtake-mcp"))&&managed_version_file(&canonical,&h)&&managed_version_file(&self.broker,&h){return true}}
+        false
     }
 }
 pub fn shell_quote(s:&str,windows:bool)->String{
     if windows{format!("'{}'",s.replace('\'', "''"))}else{format!("'{}'",s.replace('\'', "'\\''"))}
+}
+
+#[cfg(all(test,unix))] mod installed_tests { use super::*; use std::os::unix::fs::{symlink,PermissionsExt};
+    #[test] fn managed_installer_command_survives_payload_switch(){
+        let root=std::env::temp_dir().join(format!("outtake-mcp-stable-{}",std::process::id()));let _=fs::remove_dir_all(&root);let lib=root.join(".local/lib");let versions=lib.join("outtake-versions");
+        for name in ["release-one","release-two"]{let dir=versions.join(name);fs::create_dir_all(&dir).unwrap();fs::write(dir.join(".outtake-install"),b"").unwrap();for f in ["outtake","outtake-mcp"]{let p=dir.join(f);fs::write(&p,b"x").unwrap();fs::set_permissions(p,fs::Permissions::from_mode(0o700)).unwrap();}}
+        let alias=lib.join("outtake");symlink(versions.join("release-one"),&alias).unwrap();let stable=alias.join("outtake-mcp");let a=stable.canonicalize().unwrap();assert_eq!(stable_command(&stable,&a,&root),Some(stable.clone()));
+        fs::remove_file(&alias).unwrap();symlink(versions.join("release-two"),&alias).unwrap();let b=stable.canonicalize().unwrap();assert_ne!(a,b);assert_eq!(stable_command(&stable,&b,&root),Some(stable.clone()));
+        assert_eq!(stable_command(&a,&a,&root),None);fs::remove_dir_all(root).unwrap();
+    }
 }

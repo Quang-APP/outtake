@@ -151,7 +151,7 @@ fn menu(ui: &mut Ui, ed: &mut Editor) {
         let mut close = false;
         let mut go = |ui: &mut Ui, i: Icon, n: &'static str, k: &str| { let c = item(ui, Some(i), tr(n), k).clicked(); close |= c; c };
         if go(ui, NEW, "New project…", "Ctrl+N") { ed.dialog = Some(Dialog::New); }
-        if go(ui, FOLDER, "Open…", "Ctrl+O") { ed.next(After::Pick); }
+        if go(ui, FOLDER, "Open…", "Ctrl+O") { ed.pick(Pick::Open); }
         if ed.open.is_some() {
             if go(ui, SAVE, "Save", "Ctrl+S") { ed.save(); }
             if go(ui, COPY, "Save as…", "Ctrl+Shift+S") { ed.pick(Pick::SaveAs); }
@@ -173,6 +173,8 @@ fn menu(ui: &mut Ui, ed: &mut Editor) {
 impl Editor {
     /// The picture under the playhead as a file, in the size of the film.
     pub fn still(&mut self) {
+        if !self.jobs.is_empty(){self.say(tr("Finish the current export first"),true);return;}
+        if let Some((_, job))=&self.light {job.stop();}
         let p = self.p().clone();
         let dir = self.set.folder.clone().unwrap_or_else(store::videos);
         let mut n = 1;

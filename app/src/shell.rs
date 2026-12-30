@@ -98,7 +98,17 @@ pub fn complain(e: &str) {
 }
 
 fn window(el: &dyn ActiveEventLoop, look: &Look) -> Result<Arc<dyn Window>, String> {
-        let mut a = WindowAttributes::default().with_title(look.title.clone()).with_surface_size(LogicalSize::new(look.size[0], look.size[1])).with_min_surface_size(LogicalSize::new(look.min[0], look.min[1])).with_decorations(false).with_transparent(cfg!(not(windows))).with_resizable(!look.fixed).with_maximized(look.maximized);
+        let (mut size,mut minimum)=(look.size,look.min);
+        // Restored/default dimensions can come from a larger or lower-DPI display.
+        // Keep every title-bar control and timeline button within the active screen.
+        if !look.fixed && !look.maximized && look.cover.is_none() {
+            if let Some(m)=el.primary_monitor().or_else(||el.available_monitors().next()) && let Some(mode)=m.current_video_mode() {
+                let scale=m.scale_factor().max(1.0);let d=mode.size();
+                let available=[(d.width as f64/scale-16.0).max(320.0) as f32,(d.height as f64/scale-48.0).max(240.0) as f32];
+                for i in 0..2 {minimum[i]=minimum[i].min(available[i]);size[i]=size[i].clamp(minimum[i],available[i]);}
+            }
+        }
+        let mut a = WindowAttributes::default().with_title(look.title.clone()).with_surface_size(LogicalSize::new(size[0], size[1])).with_min_surface_size(LogicalSize::new(minimum[0], minimum[1])).with_decorations(false).with_transparent(cfg!(not(windows))).with_resizable(!look.fixed).with_maximized(look.maximized);
         if let Some(at) = look.cover { let m = at.and_then(|at| el.available_monitors().find(|m| m.position().is_some_and(|p| (p.x, p.y) == at))); a = a.with_fullscreen(Some(winit::monitor::Fullscreen::Borderless(m))); }
         if look.top { a = a.with_window_level(WindowLevel::AlwaysOnTop); }
         #[cfg(target_os = "linux")]

@@ -9,7 +9,7 @@ use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::{Arc, C
 #[derive(Clone, Default)]
 pub struct State {
     pub ready: bool, pub error: Option<String>, /// A file is being written, and since when, without pauses.
-    pub on: bool, pub paused: bool, pub secs: f64, pub bytes: u64, pub room: Option<u64>, pub size: (usize, usize),
+    pub on: bool, pub paused: bool, pub finalizing: bool, pub replay_saving: bool, pub secs: f64, pub bytes: u64, pub room: Option<u64>, pub size: (usize, usize),
     pub maker: String, pub way: String, /// Pictures that had to be left out because the computer couldn't keep up.
     pub missed: u64, /// Pictures the screen really gave in the last second.
     pub fresh: u32, /// Name and loudness, 0 to 1.
@@ -145,6 +145,7 @@ fn work(o: &Order, hall: &Arc<Hall>, rx: mpsc::Receiver<Do>, tx: mpsc::Sender<Do
     let mut place = (0f32, 0f32);
     let mut b = vec![];
     let mut quit = false;
+    let mut pending_begin = false;
     let r = (|| -> Result<(), String> {
         loop {
             // What the person wants, as soon as they want it.
@@ -161,10 +162,16 @@ fn work(o: &Order, hall: &Arc<Hall>, rx: mpsc::Receiver<Do>, tx: mpsc::Sender<Do
             let (shot, count) = { let l = hall.latest.lock().unwrap(); (l.0.clone(), l.1) };
             let shot = match shot { Some(s) => s, None if t0.elapsed().as_secs() > 6 && !quit => return Err("The screen gives no picture".into()), None => { if held.iter().any(|d| matches!(d, Do::Quit)) { return Ok(()); } std::thread::sleep(Duration::from_millis(5)); n += 1; continue; } };
             if count != seen { seen = count; }
+            // The writer may finish early when disk space runs out. Keep the
+            // command-side state in sync before accepting another take.
+            { let s = hall.state.lock().unwrap(); if on && !s.on { on = false; paused = false; until = Some(n + fps); if let Some(c) = &cam { c.end(); } }
+              if pending_begin && !s.finalizing && !on && !quit { pending_begin = false; held.push(Do::Begin); } }
+            if !on && until.is_none() && o.again == 0 && !hall.state.lock().unwrap().finalizing { run = None; }
             for d in std::mem::take(&mut held) {
                 let beat = run.as_ref().map_or(0, |r| n - r.from);
                 match d {
-                    Do::Begin if !on => {
+                    Do::Begin if !on && !quit => {
+                        if hall.state.lock().unwrap().finalizing { pending_begin = true; continue; }
                         until = None;
                         if run.is_none() { begin(&mut run, n, &ears, |from, outs, got| Run { from, outs, got })?; let _ = wtx.send(Msg::Reset); }
                         let r = run.as_ref().unwrap();
@@ -174,23 +181,23 @@ fn work(o: &Order, hall: &Arc<Hall>, rx: mpsc::Receiver<Do>, tx: mpsc::Sender<Do
                         if let Some(c) = &cam { c.film(cam_file.clone(), when(n)); }
                         let _ = wtx.send(Msg::Open { film, path, at: n - r.from, again: false, size: (ready.w, ready.h) });
                         (on, paused, whole) = (true, false, true);
-                        hall.say(|s| { s.on = true; s.paused = false; s.marks = 0; s.missed = 0; s.secs = 0.0; });
+                        hall.say(|s| { s.on = true; s.paused = false; s.finalizing = false; s.marks = 0; s.missed = 0; s.secs = 0.0; });
                     }
-                    Do::End if on => { let _ = wtx.send(Msg::Close(beat)); on = false; until = Some(n + fps); if let Some(c) = &cam { c.end(); } hall.say(|s| { s.on = false; s.paused = false; }); }
+                    Do::End if on => { on = false; until = Some(n + fps); if let Some(c) = &cam { c.end(); } hall.say(|s| { s.on = false; s.paused = false; s.finalizing = true; }); let _ = wtx.send(Msg::Close(beat)); }
                     Do::Pause if on => { paused = !paused; let _ = wtx.send(if paused { Msg::Hold(beat) } else { whole = true; Msg::Go(beat) }); if let Some(c) = &cam { if paused { c.hold() } else { c.film(cam_file.clone(), Instant::now()) } } hall.say(|s| s.paused = paused); }
-                    Do::Again if o.again > 0 && run.is_some() => { let path = disk::fresh(&o.folder, "Moment"); let film = film(&path, &enc, &run.as_ref().unwrap().outs, &ears)?; let _ = wtx.send(Msg::Open { film, path, at: beat, again: true, size: (ready.w, ready.h) }); until = Some(n + fps).filter(|_| !on).or(until); }
+                    Do::Again if o.again > 0 && run.is_some() => { if hall.state.lock().unwrap().replay_saving { hall.say(|s| s.word = Some("Still saving the previous moment")); continue; } hall.say(|s|s.replay_saving=true); let path = disk::fresh(&o.folder, "Moment"); let film = film(&path, &enc, &run.as_ref().unwrap().outs, &ears)?; let _ = wtx.send(Msg::Open { film, path, at: beat, again: true, size: (ready.w, ready.h) }); until = Some(n + fps).filter(|_| !on).or(until); }
                     Do::Mark if run.is_some() => { let _ = wtx.send(Msg::Note(Note::Mark(beat * 1_000_000 / fps))); if on { hall.say(|s| s.marks += 1); } }
                     Do::Note(x, t) => if let Some(r) = &run {
                         let us = t.saturating_duration_since(when(r.from)).as_micros() as i64;
                         let at = shot.pointer.unwrap_or(place);
                         let _ = wtx.send(Msg::Note(match x { Note::Click(_, k, ..) => Note::Click(us, k, at.0, at.1), Note::Key(_, k) => Note::Key(us, k), Note::Move(_, x, y) => { place = (x, y); Note::Move(us, x, y) } x => x }));
                     },
-                    Do::Quit => { if on { let _ = wtx.send(Msg::Close(beat)); on = false; until = Some(n + fps / 2); } quit = true; }
+                    Do::Quit => { pending_begin = false; if on { hall.say(|s| {s.on=false;s.paused=false;s.finalizing=true;}); let _ = wtx.send(Msg::Close(beat)); on = false; until = Some(n + fps / 2); } quit = true; }
                     _ => {}
                 }
             }
             if quit && until.is_none() { return Ok(()); }
-            if until.is_some_and(|u| n >= u) { until = None; if quit { return Ok(()); } if o.again == 0 && !on { run = None; } }
+            if until.is_some_and(|u| n >= u) { until = None; if quit { return Ok(()); } if o.again == 0 && !on && !hall.state.lock().unwrap().finalizing { run = None; } }
             if active && run.is_none() && (on || o.again > 0) { begin(&mut run, n, &ears, |from, outs, got| Run { from, outs, got })?; whole = true; let _ = wtx.send(Msg::Reset); }
             if let Some(r) = &mut run {
                 let mut f = shot.raw.again();
@@ -291,32 +298,38 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
     let mut take: Option<Take> = None;
     let mut wait: Vec<(Film, PathBuf, i64)> = vec![];
     let mut heard = vec![0i64; sounds];
+    let mut picture_reach=-1i64;
     let mut told = Instant::now();
     let mut looked = Instant::now() - Duration::from_secs(9);
     let mut warned = false;
     let secs = |s: usize, p: &Packet| if s == 0 { p.pts() as f64 / fps as f64 } else { p.pts() as f64 / RATE as f64 };
     let mut done = false;
     let mut idle = 0;
+    let mut replay: Option<std::thread::JoinHandle<()>> = None;
+    const REPLAY_BUDGET: u64 = 384 << 20;
     while !done {
         let m = match rx.recv_timeout(Duration::from_millis(300)) { Ok(m) => { idle = 0; Some(m) } Err(mpsc::RecvTimeoutError::Timeout) => { idle += 1; None } Err(_) => Some(Msg::Quit) };
         let mut packet = None;
         match m {
-            Some(Msg::Picture(p)) => packet = Some((0, p)),
+            Some(Msg::Picture(p)) => { picture_reach=p.pts().max(picture_reach); packet = Some((0,p)); },
             Some(Msg::Sound(i, p)) => { heard[i] = p.pts() + 480; packet = Some((i + 1, p)); }
             Some(Msg::Note(n)) => { if let Some(t) = &mut take { t.note(&n, fps); } if again > 0.0 { notes.push_back(n); } }
-            Some(Msg::Reset) => { ring.clear(); size = 0; notes.clear(); heard.fill(0); }
+            Some(Msg::Reset) => { ring.clear(); size = 0; notes.clear(); heard.fill(0); picture_reach=-1; }
             Some(Msg::Open { film, path, at, again: true, .. }) => { wait.push((film, path, at)); }
             Some(Msg::Open { film, path, at, again: false, size: s }) => {
+                // The command side waits for Finalizing. Fail closed rather than
+                // replacing an unfinished recording if a caller violates it.
+                if take.is_some() { hall.say(|s| { s.error=Some("Previous recording is still finalizing".into()); s.on=false; }); continue; }
                 log("a take begins");
                 warned = false;
                 match std::fs::File::create(path.with_extension("notes")) {
                     Ok(f) => { let mut t = Take { film, path, from: at, gaps: vec![], hold: None, end: None, notes: std::io::BufWriter::new(f), waves: (0..sounds).map(|_| Wave::default()).collect(), reach: vec![0; sounds], begun: false }; let _ = t.notes.write_all(Note::Size(s.0 as u32, s.1 as u32).line().as_bytes()); take = Some(t); }
-                    Err(e) => hall.say(|s| { s.error = Some(e.to_string()); s.on = false; }),
+                    Err(e) => hall.say(|s| { s.error = Some(e.to_string()); s.on = false; s.finalizing = false; }),
                 }
             }
             Some(Msg::Hold(t)) => if let Some(x) = &mut take { x.hold = Some(t); },
             Some(Msg::Go(t)) => if let Some(x) = &mut take && let Some(h) = x.hold.take() { x.gaps.push((h, t)); },
-            Some(Msg::Close(t)) => if let Some(x) = &mut take { x.end = Some(x.hold.map_or(t, |h| h.min(t))); },
+            Some(Msg::Close(t)) => if let Some(x) = &mut take { x.end = Some(x.hold.map_or(t, |h| h.min(t))); } else { hall.say(|s| s.finalizing=false); },
             Some(Msg::Quit) => { done = true; }
             None => {}
         }
@@ -333,7 +346,7 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
                         let _ = t.notes.flush();
                         let _ = t.film.finish();
                         let d = Done { path: t.path.clone(), moment: false, waves: vec![] };
-                        hall.say(|s| { if t.begun { s.done.push(d); } s.error = Some(e); s.on = false; });
+                        hall.say(|s| { if t.begun { s.done.push(d); } s.error = Some(e); s.on = false; s.finalizing = false; });
                     }
                 } else if s > 0 { t.reach[s - 1] = p.pts(); }
             }
@@ -347,25 +360,35 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
                     let old = ring.iter().filter(|x| x.0 == 0 && x.1.key() && x.2 <= t - again).map(|x| x.2).next_back();
                     if let Some(o) = old { while ring.front().is_some_and(|x| x.2 < o - 0.001) { let x = ring.pop_front().unwrap(); size -= x.1.len() as u64; } let us = (o * 1e6) as i64; while notes.front().is_some_and(|n| match n { Note::Mark(t) | Note::Move(t, ..) | Note::Click(t, ..) | Note::Key(t, _) => *t < us, _ => true }) { notes.pop_front(); } }
                 }
+                // Keep only independently decodable portions. A pathological
+                // high-bitrate source must not expand the replay buffer without limit.
+                while size > REPLAY_BUDGET {
+                    let next = ring.iter().enumerate().skip(1).find(|(_, x)| x.0 == 0 && x.1.key()).map(|(i,_)|i);
+                    if let Some(next) = next { for _ in 0..next { if let Some(x)=ring.pop_front(){size-=x.1.len() as u64;} } }
+                    else { ring.clear(); notes.clear(); size=0; break; }
+                }
+                if let Some(front) = ring.front() { let us = (front.2 * 1e6) as i64; while notes.front().is_some_and(|n| match n { Note::Mark(t) | Note::Move(t,..) | Note::Click(t,..) | Note::Key(t,_) => *t < us, _ => true }) {notes.pop_front();} }
             }
         }
-        let settled = |to: i64| idle > 1 || done || heard.iter().all(|h| *h * fps >= to * RATE);
-        while let Some(i) = wait.iter().position(|w| settled(w.2)) {
+        if replay.as_ref().is_some_and(|j|j.is_finished()) { if let Some(j)=replay.take(){let _=j.join();} }
+        let settled = |to: i64| idle > 1 || done || picture_reach >= to && heard.iter().all(|h| *h * fps >= to * RATE);
+        while replay.is_none() && let Some(i) = wait.iter().position(|w| settled(w.2)) {
             let (film, path, to) = wait.remove(i);
             let end = to as f64 / fps as f64;
             let list: Vec<(usize, Packet, f64)> = ring.iter().filter(|x| x.2 < end).cloned().collect();
             let notes: Vec<Note> = notes.iter().cloned().collect();
             let h = hall.clone();
-            let j = std::thread::spawn(move || { match moment(film, &path, list, notes, fps, end) { Ok(()) => h.say(|s| s.done.push(Done { path, moment: true, waves: vec![] })), Err(e) => { log(&e); let _ = std::fs::remove_file(&path); h.say(|s| s.word = Some("That moment could not be saved")); } } });
-            if done { let _ = j.join(); }
+            let j = std::thread::spawn(move || { match moment(film, &path, list, notes, fps, end) { Ok(()) => h.say(|s| {s.done.push(Done { path, moment: true, waves: vec![] });s.replay_saving=false;}), Err(e) => { log(&e); let _ = std::fs::remove_file(&path); h.say(|s| {s.word = Some("That moment could not be saved");s.replay_saving=false;}); } } });
+            if done { let _ = j.join(); } else { replay=Some(j); }
         }
-        if take.as_ref().is_some_and(|t| t.end.is_some_and(|e| idle > 1 || done || t.reach.iter().all(|r| (*r + 480) * fps >= e * RATE)) || done) {
+        if take.as_ref().is_some_and(|t| t.end.is_some_and(|e| idle > 1 || done || picture_reach >= e && t.reach.iter().all(|r| (*r + 480) * fps >= e * RATE)) || done) {
             let mut t = take.take().unwrap();
             let _ = t.notes.flush();
             let begun = t.begun;
             let r = t.film.finish();
             log(&format!("the take ends: {}", r.as_ref().map_or_else(|e| e.0.clone(), |_| "all written".into())));
             if begun { let d = Done { path: t.path.clone(), moment: false, waves: t.waves.into_iter().map(|w| w.v).collect() }; hall.say(|s| { s.done.push(d); if let Err(e) = r { s.error = Some(e.0); } }); } else { for e in ["mkv", "notes"] { let _ = std::fs::remove_file(t.path.with_extension(e)); } }
+            hall.say(|s|s.finalizing=false);
         }
         if told.elapsed().as_millis() > 250 {
             told = Instant::now();
@@ -376,11 +399,12 @@ fn write(hall: Arc<Hall>, rx: mpsc::Receiver<Msg>, fps: i64, sounds: usize, agai
             s.kept = match (ring.front(), ring.back()) { (Some(a), Some(b)) => (b.2 - a.2).min(again), _ => 0.0 };
             if let Some(t) = &take { s.bytes = t.film.size(); if let Some(b) = t.reach.first().map(|r| *r * fps / RATE).and_then(|b| t.beat(b)) { s.secs = b as f64 / fps as f64; } }
             if let Some(r) = s.room && take.is_some() {
-                if r < 200 << 20 { s.word = Some("The disk is full, so the recording was finished"); if let Some(t) = &mut take && t.end.is_none() { t.end = Some(t.from.max(heard.first().map_or(0, |h| h * fps / RATE))); s.on = false; } }
+                if r < 200 << 20 { s.word = Some("The disk is full, so the recording was finished"); if let Some(t) = &mut take && t.end.is_none() { t.end = Some(t.from.max(picture_reach)); s.on = false; s.finalizing = true; } }
                 else if r < 2 << 30 && !warned { warned = true; s.word = Some("The disk is almost full"); }
             }
         }
     }
+    if let Some(j) = replay { let _=j.join(); }
 }
 /// Writes the last moments into a file of their own.
 fn moment(mut film: Film, path: &Path, list: Vec<(usize, Packet, f64)>, notes: Vec<Note>, fps: i64, end: f64) -> Result<(), String> {

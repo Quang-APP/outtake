@@ -209,3 +209,50 @@ fn small_pictures_and_outlines() {
     assert_eq!(l.len(), 300);
     assert!(l[0] > 180 && l[50] == 0 && l[100] > 180, "{:?}", &l[..110]);
 }
+
+#[test]
+fn stale_editor_save_does_not_overwrite_another_version() {
+    let path=at("save-conflict-only/project.outtake");
+    let p=Project::new("original",640,360,Fps::new(30));
+    store::save(&p,&path).unwrap();
+    let (mut stale, stamp)=store::open_checked(&path).unwrap();
+    let mut current=p.clone(); current.name="newer edit".into();
+    store::save(&current,&path).unwrap();
+    stale.name="stale edit".into();
+    assert!(store::save_checked(&stale,&path,Some(Some(stamp))).is_err());
+    assert_eq!(store::open(&path).unwrap().name,"newer edit");
+    assert!(!path.parent().unwrap().read_dir().unwrap().flatten().any(|x| x.file_name().to_string_lossy().starts_with(".outtake-stage-")));
+}
+
+#[test]
+fn decoder_failure_never_publishes_a_successful_export() {
+    let src=at("strict-broken.mkv");claps(&src,1,(30,1));
+    let mut p=Project::new("strict",640,360,Fps::new(30));
+    let id=p.add_media(import::look(&src).unwrap());p.add_file(id,0,None,None);
+    std::fs::write(&src,b"corrupt source after import").unwrap();
+    let mut o=order(&at("strict-broken.wav"),640,360,Fps::new(30));o.kind=Kind::Sound;
+    let a=export::run_audio(&p,&o,&Progress::default()).unwrap_err();
+    assert!(a.contains("Cannot decode"),"{a}");assert!(!o.path.exists());
+    let g=Gpu::alone().unwrap();let v=order(&at("strict-broken.mp4"),640,360,Fps::new(30));
+    let e=export::run(&g,&p,&v,&Progress::default()).unwrap_err();
+    assert!(e.contains("Cannot render")||e.contains("Cannot decode"),"{e}");assert!(!v.path.exists());
+    // Destination pre-existence is never an implicit authorization to overwrite.
+    std::fs::write(&o.path,b"KEEP ME").unwrap();
+    assert!(export::run_audio(&p,&o,&Progress::default()).is_err());assert_eq!(std::fs::read(&o.path).unwrap(),b"KEEP ME");
+}
+
+#[test]
+fn confirmed_replace_checks_destination_identity() {
+    let p=Project::new("replace test",640,360,Fps::new(30));
+    let path=at("replace.png");std::fs::write(&path,b"old").unwrap();
+    let mut o=order(&path,640,360,Fps::new(30));o.kind=Kind::Picture;
+    let stamp=export::output_stamp(&path).unwrap();
+    std::fs::write(&path,b"a different file").unwrap();
+    let g=Gpu::alone().unwrap();
+    let mut t=export::Task::start_replace(g.clone(),Arc::new(p.clone()),o.clone(),Some(stamp),||{});
+    assert!(t.join().unwrap().is_err());assert_eq!(std::fs::read(&path).unwrap(),b"a different file");
+    let stamp=export::output_stamp(&path).unwrap();
+    let mut t=export::Task::start_replace(g,Arc::new(p),o,Some(stamp),||{});
+    t.join().unwrap().unwrap();
+    assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+}

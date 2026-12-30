@@ -105,3 +105,19 @@ fn it_hears_silence_and_beats() {
 }
 #[test]
 fn every_made_sound_is_there() { for m in made::ALL { let x = made::make(m.id).unwrap(); assert!(x.len() > 500 && x.iter().all(|s| s.is_finite() && s.abs() <= 0.81), "{}", m.id); } let _ = STEP; }
+
+#[test]
+fn silence_has_no_fabricated_tempo() {
+    let path=wav("silent-beats.wav",4.0, |_| 0.0);
+    assert!(listen::beats(&path,0).is_none());
+}
+#[test]
+fn relink_reopens_audio_decoder_with_same_media_id() {
+    let a=wav("relink-a.wav",2.0,|t|(t*200.0*std::f32::consts::TAU).sin()*0.4);
+    let b=wav("relink-b.wav",2.0,|t|(t*600.0*std::f32::consts::TAU).sin()*0.4);
+    let (mut p,_)=project(&a,2.0);
+    let mut mixer=Mixer::new(Arc::new(p.clone()));let mut first=vec![];mixer.stretch(0,&mut first,RATE);
+    let id=p.media[0].id;p.media_mut(id).unwrap().path=b.to_string_lossy().into();
+    mixer.project=Arc::new(p);mixer.jumped();let mut second=vec![];mixer.stretch(0,&mut second,RATE);
+    assert!((hz(&first[RATE..])-200.0).abs()<5.0);assert!((hz(&second[RATE..])-600.0).abs()<5.0);
+}
