@@ -29,6 +29,64 @@ jobs:
       - run: cargo check --locked --workspace --all-targets --features outtake-mcp/media
       - run: cargo build --locked -p outtake-mcp
       - run: python crates/mcp/tests/stdio_smoke.py target/debug/outtake-mcp.exe
+  windows-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - run: sudo apt-get update && sudo apt-get install -y mingw-w64 libz-mingw-w64-dev nsis nasm meson ninja-build pkg-config zlib1g-dev cmake glslc libvulkan-dev spirv-headers
+      - uses: actions/cache@v4
+        id: ffmpeg
+        with:
+          path: vendor/ffmpeg/windows
+          key: outtake-ff-windows-x64-${{ hashFiles('tools/ffmpeg.sh') }}
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: bash tools/ffmpeg.sh windows
+      - uses: actions/cache@v4
+        id: hear
+        with:
+          path: vendor/hear/windows
+          key: outtake-hear-windows-x64-${{ hashFiles('tools/hear.sh') }}
+      - if: steps.hear.outputs.cache-hit != 'true'
+        run: bash tools/hear.sh windows
+        env:
+          JOBS: 2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu-release
+      - run: bash packaging/windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outtake-windows
+          path: dist/outtake-*-windows-x64-setup.exe
+          if-no-files-found: error
+  windows-native:
+    needs: [windows-package]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: outtake-windows
+          path: dist
+      - name: Real installed Windows GUI, MCP worker, and reinstall
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem dist/outtake-*-windows-x64-setup.exe)
+          if ($setup.Count -ne 1) { throw "Expected exactly one Windows installer" }
+          ./tools/windows-install-smoke.ps1 -Setup $setup[0].FullName -Qa "$env:RUNNER_TEMP/outtake-windows-qa"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: outtake-windows-native-qa
+          path: |
+            ${{ runner.temp }}/outtake-windows-qa/*.png
+            ${{ runner.temp }}/outtake-windows-qa/*.log
+          if-no-files-found: warn
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -107,7 +165,7 @@ jobs:
           if-no-files-found: error
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [broker, linux, windows-check]
+    needs: [broker, linux, windows-check, windows-native]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -117,7 +175,11 @@ jobs:
         with:
           name: outtake-linux
           path: dist
-      - name: Publish verified installer
+      - uses: actions/download-artifact@v4
+        with:
+          name: outtake-windows
+          path: dist
+      - name: Publish verified installers
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -127,6 +189,6 @@ jobs:
           if [ "$current" != "$GITHUB_SHA" ]; then echo "Superseded by $current; skipping release"; exit 0; fi
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           tag="v${version}-build.${GITHUB_SHA:0:12}"
-          (cd dist; sha256sum outtake-*.tar.xz > SHA256SUMS)
+          (cd dist; sha256sum outtake-*.tar.xz outtake-*-windows-x64-setup.exe > SHA256SUMS)
           gh release view "$tag" >/dev/null 2>&1 && exit 0
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Outtake $version · on-demand MCP" --notes "Verified native Linux installer and stdio MCP server. Extract, run install.sh, then configure the MCP host using MCP.md included in the bundle." dist/*
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Outtake $version · on-demand MCP" --notes "Verified native Linux and Windows x64 installers with on-demand MCP and native media render smoke tests. On Linux, extract and run install.sh. On Windows, run the setup EXE (per-user, no administrator rights). MCP configuration is described in MCP.md included in both installers." dist/*

@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "outtake"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "bytemuck",
  "egui",
@@ -1551,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "outtake-core"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -1559,7 +1559,7 @@ dependencies = [
 
 [[package]]
 name = "outtake-engine"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "gif",
  "libc",
@@ -1575,14 +1575,14 @@ dependencies = [
 
 [[package]]
 name = "outtake-ff"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "outtake-mcp"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "libc",
  "outtake-core",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "outtake-mcp-setup"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "libc",
  "serde_json",
@@ -1605,7 +1605,7 @@ dependencies = [
 
 [[package]]
 name = "outtake-record"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "libc",
  "libloading",
@@ -1621,7 +1621,7 @@ dependencies = [
 
 [[package]]
 name = "outtake-render"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -1638,7 +1638,7 @@ dependencies = [
 
 [[package]]
 name = "outtake-sound"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "libc",
  "nnnoiseless",

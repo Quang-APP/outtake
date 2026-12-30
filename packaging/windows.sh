@@ -13,6 +13,21 @@ else
 fi
 v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 mkdir -p dist
-[ -e vendor/hear/windows/outtake-hear.exe ] && hear="-DHEAR=$PWD/vendor/hear/windows" || { hear=-DNOHEAR; echo "Without subtitles: run tools/hear.sh windows first to have them"; }
-makensis -V2 "$hear" "-DEXE=$PWD/target/$t/release/outtake.exe" "-DMCP=$PWD/target/$t/release/outtake-mcp.exe" "-DMCPMEDIA=$PWD/target/$t/release/outtake-mcp-media.exe" "-DMCPDOC=$PWD/MCP.md" "-DDLLS=$PWD/vendor/ffmpeg/windows/bin" "-DLICENSES=$PWD/LICENSES.txt" "-DOUT=$PWD/dist/outtake-$v-windows-x64-setup.exe" "-DVERSION=$v" packaging/windows/outtake.nsi
+# The release is complete or it fails; never silently omit transcription.
+for n in outtake.exe outtake-mcp.exe outtake-mcp-media.exe; do test -s "target/$t/release/$n"; done
+test -s vendor/hear/windows/outtake-hear.exe
+for dll in avcodec-62 avfilter-11 avformat-62 avutil-60 swresample-6 swscale-9; do
+    test -s "vendor/ffmpeg/windows/bin/$dll.dll"
+done
+stage=$(mktemp -d "$PWD/dist/.outtake-stage.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/payload" "$stage/payload/hear"
+cp target/$t/release/outtake.exe target/$t/release/outtake-mcp.exe target/$t/release/outtake-mcp-media.exe "$stage/payload/"
+cp vendor/ffmpeg/windows/bin/*.dll "$stage/payload/"
+cp vendor/hear/windows/* "$stage/payload/hear/"
+cp MCP.md LICENSES.txt "$stage/payload/"
+python3 packaging/windows-runtime.py "$stage/payload" "$stage/payload-files.nsh"
+# Keep the installed GUI, worker and helper in the exact payload audited above.
+makensis -V2 "-DPAYLOAD=$stage/payload" "-DPAYLOAD_FILES=$stage/payload-files.nsh" "-DOUT=$PWD/dist/outtake-$v-windows-x64-setup.exe" "-DVERSION=$v" packaging/windows/outtake.nsi
+test -s "dist/outtake-$v-windows-x64-setup.exe"
 ls -l "dist/outtake-$v-windows-x64-setup.exe"

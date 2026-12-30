@@ -1,10 +1,12 @@
 ; Makes Outtake-Setup.exe: installs for one person, without administrator rights.
 ; /S is silent, as every NSIS installer; /again opens the app afterwards, which is how the app updates itself.
-Target amd64-unicode
+; A Unicode installer stub can install native x64 executables on 64-bit Windows.
+Unicode true
 ManifestDPIAware true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "x64.nsh"
 Name "Outtake"
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Outtake"
@@ -28,15 +30,15 @@ VIAddVersionKey "LegalCopyright" "MIT"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Vietnamese"
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Vietnamese"
 LangString Open ${LANG_VIETNAMESE} "Outtake hoặc MCP đang chạy. Hãy đóng app và AI agent rồi thử lại."
 LangString Open ${LANG_ENGLISH} "Outtake or its MCP server is running. Close the app and MCP host, then retry."
 
 Var Again
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Outtake"
 
- ; Wait until all three executables can be replaced, before copying any file.
+ ; Wait until all managed payload files can be replaced before copying any file.
 !macro CheckWritable file
   ${If} ${FileExists} "$INSTDIR\${file}"
     ClearErrors
@@ -48,14 +50,13 @@ Var Again
     ${EndIf}
   ${EndIf}
 !macroend
+!include "${PAYLOAD_FILES}"
 !macro WaitForEnd un
 Function ${un}WaitForEnd
   StrCpy $1 0
   ${Do}
     StrCpy $2 0
-    !insertmacro CheckWritable "outtake.exe"
-    !insertmacro CheckWritable "outtake-mcp.exe"
-    !insertmacro CheckWritable "outtake-mcp-media.exe"
+    !insertmacro OuttakeCheckPayload
     ${If} $2 == 0
       ${ExitDo}
     ${EndIf}
@@ -78,6 +79,15 @@ FunctionEnd
 !insertmacro WaitForEnd "un."
 
 Function .onInit
+  ${IfNot} ${RunningX64}
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP "Outtake requires 64-bit Windows 10 or 11."
+    ${EndIf}
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  SetShellVarContext current
+  SetRegView 64
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/again" $1
@@ -88,26 +98,31 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+Function un.onInit
+  SetShellVarContext current
+  SetRegView 64
+FunctionEnd
+
 Section
   SetOutPath "$INSTDIR"
   Call WaitForEnd
-  File "/oname=outtake.exe" "${EXE}"
-  File "/oname=outtake-mcp.exe" "${MCP}"
-  File "/oname=outtake-mcp-media.exe" "${MCPMEDIA}"
-  File "/oname=MCP.md" "${MCPDOC}"
-  File "${DLLS}\*.dll"
-  File "/oname=licenses.txt" "${LICENSES}"
-!ifdef HEAR
-  RMDir /r "$INSTDIR\hear"
-  SetOutPath "$INSTDIR\hear"
-  File "${HEAR}\*.*"
+  ClearErrors
+  SetOverwrite on
+  File /r "${PAYLOAD}/*"
+  ${If} ${Errors}
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR"
-!endif
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Outtake.lnk" "$INSTDIR\outtake.exe"
   CreateShortcut "$SMPROGRAMS\Outtake Recorder.lnk" "$INSTDIR\outtake.exe" "--record"
   WriteRegStr HKCU "Software\Outtake" "Dir" "$INSTDIR"
-  WriteRegStr HKCU "Software\Classes\.outtake" "" "Outtake.Project"
+  ReadRegStr $0 HKCU "Software\Classes\.outtake" ""
+  ${If} $0 == ""
+  ${OrIf} $0 == "Outtake.Project"
+    WriteRegStr HKCU "Software\Classes\.outtake" "" "Outtake.Project"
+  ${EndIf}
   WriteRegStr HKCU "Software\Classes\Outtake.Project" "" "Outtake project"
   WriteRegStr HKCU "Software\Classes\Outtake.Project\DefaultIcon" "" "$INSTDIR\outtake.exe,0"
   WriteRegStr HKCU "Software\Classes\Outtake.Project\shell\open\command" "" '"$INSTDIR\outtake.exe" "%1"'
@@ -128,24 +143,21 @@ SectionEnd
 
 Section "Uninstall"
   Call un.WaitForEnd
-  Delete "$INSTDIR\outtake.exe"
-  Delete "$INSTDIR\outtake-mcp.exe"
-  Delete "$INSTDIR\outtake-mcp-media.exe"
-  Delete "$INSTDIR\MCP.md"
-  Delete "$INSTDIR\licenses.txt"
-  Delete "$INSTDIR\avcodec-62.dll"
-  Delete "$INSTDIR\avfilter-11.dll"
-  Delete "$INSTDIR\avformat-62.dll"
-  Delete "$INSTDIR\avutil-60.dll"
-  Delete "$INSTDIR\swresample-6.dll"
-  Delete "$INSTDIR\swscale-9.dll"
+  !insertmacro OuttakeRemovePayload
   Delete "$INSTDIR\uninstall.exe"
-  RMDir /r "$INSTDIR\hear"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Outtake.lnk"
   Delete "$SMPROGRAMS\Outtake Recorder.lnk"
-  DeleteRegKey HKCU "Software\Classes\Outtake.Project"
-  DeleteRegKey HKCU "Software\Classes\.outtake"
-  DeleteRegKey HKCU "Software\Outtake"
+  ReadRegStr $0 HKCU "Software\Classes\Outtake.Project\shell\open\command" ""
+  ${If} $0 == '"$INSTDIR\outtake.exe" "%1"'
+    DeleteRegKey HKCU "Software\Classes\Outtake.Project"
+  ${EndIf}
+  ReadRegStr $0 HKCU "Software\Classes\.outtake" ""
+  ${If} $0 == "Outtake.Project"
+    DeleteRegValue HKCU "Software\Classes\.outtake" ""
+    DeleteRegKey /ifempty HKCU "Software\Classes\.outtake"
+  ${EndIf}
+  DeleteRegValue HKCU "Software\Outtake" "Dir"
+  DeleteRegKey /ifempty HKCU "Software\Outtake"
   DeleteRegKey HKCU "${UN}"
 SectionEnd
