@@ -56,8 +56,20 @@ function Install-App([string]$Cwd) {
         if ($link.TargetPath -ne $exe) { throw "Incorrect shortcut target $name" }
         if ($name -eq 'Outtake Recorder.lnk' -and $link.Arguments -ne '--record') { throw 'Wrong recorder shortcut arguments' }
     }
-    $version = (& $mcp --version | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $version -ne "outtake-mcp $expectedVersion") { throw "Installed broker failed: $version" }
+    Log "Installed payload present; broker $((Get-Item $mcp).Length) bytes, SHA256 $((Get-FileHash $mcp -Algorithm SHA256).Hash)"
+    # Audit dependencies before launching anything. A missing DLL is a package
+    # failure, not an empty version string.
+    Check-Imports
+    # Use explicit inherited pipes, as the actual MCP host does, not PowerShell's
+    # native-command pipeline heuristics. Record the Windows process status.
+    @'
+import json,subprocess,sys
+p=subprocess.run([sys.argv[1],"--version"],capture_output=True,encoding="utf-8",errors="strict",timeout=30)
+print(json.dumps({"returncode":p.returncode,"status_hex":f"0x{p.returncode & 0xffffffff:08X}","stdout":p.stdout,"stderr":p.stderr},ensure_ascii=True),flush=True)
+assert p.returncode==0 and p.stdout.strip()=="outtake-mcp "+sys.argv[2], "Installed broker version/startup failed"
+'@ | python - "$mcp" "$expectedVersion" 2>&1 | Tee-Object -FilePath (Join-Path $Qa 'broker-version.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Installed broker version/startup failed; see broker-version.log' }
+    $version = "outtake-mcp $expectedVersion"
     $actualIcon = [Drawing.Icon]::ExtractAssociatedIcon($exe)
     if ($null -eq $actualIcon) { throw 'Missing native application icon' }
     $expectedIcon = [Drawing.Icon]::new((Resolve-Path 'packaging/windows/outtake.ico').Path,$actualIcon.Size)
@@ -95,9 +107,17 @@ function Check-Imports {
         throw "Unresolved packaged PE dependency: $relative imports $dll"
     }
     Log 'Windows PE dependency closure passed'
+}
+function Check-Helper {
     # Native transcription executable and its packaged DLLs must at least start.
     $helpLog = Join-Path $Qa 'hear-help.log'
-    $help = Start-Process -FilePath (Join-Path $install 'hear/outtake-hear.exe') -ArgumentList '--help' -WorkingDirectory $cwd2 -RedirectStandardOutput $helpLog -RedirectStandardError (Join-Path $Qa 'hear-stderr.log') -Wait -PassThru
+    $help = Start-Process -FilePath (Join-Path $install 'hear/outtake-hear.exe') -ArgumentList '--help' -WorkingDirectory $cwd2 -RedirectStandardOutput $helpLog -RedirectStandardError (Join-Path $Qa 'hear-stderr.log') -PassThru
+    if (-not $help.WaitForExit(30000)) {
+        $help.Kill()
+        $help.WaitForExit()
+        throw 'Installed transcription helper --help timed out; see hear logs'
+    }
+    Log ('Transcription helper --help exit status: {0} (0x{0:X8})' -f $help.ExitCode)
     if ($help.ExitCode -ne 0) { throw "Installed transcription helper failed: $($help.ExitCode)" }
 }
 Add-Type -AssemblyName System.Drawing
@@ -166,9 +186,10 @@ function Run-Gui([string]$Cwd,[string]$Png) {
 
 try {
     $before = (Get-FileHash $state -Algorithm SHA256).Hash
+    Log "Starting native Windows installer QA: $Setup"
     Install-App $cwd1
     if ((Get-FileHash $state -Algorithm SHA256).Hash -ne $before) { throw 'Installer modified stored settings' }
-    Check-Imports
+    Check-Helper
     # Real installed broker + isolated worker, full PNG/WAV/GIF/MP4/SRT exports, Unicode roundtrip.
     python crates/mcp/tests/stdio_smoke.py "$mcp" --media --film --keep "$fixture" 2>&1 | Tee-Object -FilePath (Join-Path $Qa 'mcp-native.log')
     if ($LASTEXITCODE -ne 0) { throw 'Installed native MCP/media smoke failed' }
