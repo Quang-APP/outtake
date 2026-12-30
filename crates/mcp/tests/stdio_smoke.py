@@ -6,7 +6,8 @@ class Client:
     def __init__(self, executable, root, version="2025-11-25"):
         self.n=0
         start=time.perf_counter()
-        self.p=subprocess.Popen([str(executable),"--root",str(root)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+        # MCP stdio uses UTF-8 JSON, not the host's locale (Windows ANSI code page).
+        self.p=subprocess.Popen([str(executable),"--root",str(root)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding="utf-8",errors="strict",bufsize=1)
         # Modern client discovery probe legitimately falls back; no falsely advertised 2026 protocol.
         assert self.request("server/discover",{}).get("error",{}).get("code")==-32601
         r=self.request("initialize",{"protocolVersion":version,"capabilities":{},"clientInfo":{"name":"outtake-smoke","version":"1"}})
@@ -15,13 +16,13 @@ class Client:
         self.notify("notifications/initialized",{})
     def request(self,method,params):
         self.n+=1
-        self.p.stdin.write(json.dumps({"jsonrpc":"2.0","id":self.n,"method":method,"params":params})+"\n");self.p.stdin.flush()
+        self.p.stdin.write(json.dumps({"jsonrpc":"2.0","id":self.n,"method":method,"params":params},ensure_ascii=False)+"\n");self.p.stdin.flush()
         line=self.p.stdout.readline()
         assert line, f"Unexpected EOF: {self.p.stderr.read()}"
         r=json.loads(line);assert r["id"]==self.n,r
         return r
     def notify(self,method,params):
-        self.p.stdin.write(json.dumps({"jsonrpc":"2.0","method":method,"params":params})+"\n");self.p.stdin.flush()
+        self.p.stdin.write(json.dumps({"jsonrpc":"2.0","method":method,"params":params},ensure_ascii=False)+"\n");self.p.stdin.flush()
     def call(self,name,args={},err=False,raw=False):
         res=self.request("tools/call",{"name":name,"arguments":args})["result"]
         assert res.get("isError",False)==err,(name,res)
@@ -74,7 +75,10 @@ def scenario(exe,root,media,film=False):
         metrics=idle_measure(c); print("Idle:",json.dumps(metrics),flush=True)
         info=c.call("app_info");assert info["native_media_worker_installed"]==media,info
         cat=c.call("effect_catalog");assert len(cat["visual_effects"])>30
-        p=c.call("project_create",{"name":"MCP • Motion study","width":640,"height":360,"fps":{"n":30,"d":1}})
+        # Exercise real UTF-8 in both transport directions, including non-BMP text.
+        title="MCP • Motion study — Chuyển động / 動画 / 🎬"
+        p=c.call("project_create",{"name":title,"width":640,"height":360,"fps":{"n":30,"d":1}})
+        assert p["name"]==title,ascii(p["name"])
         rev=p["revision"]
         ops=[
             {"op":"project_settings","background":[0.03,0.06,0.12]},
@@ -160,10 +164,12 @@ def scenario(exe,root,media,film=False):
             c.call("asset_probe",{"path":"missing.wav"},err=True)
         c.call("project_save",{"path":"motion.outtake","expected_revision":rev})
         original=(root/"motion.outtake").read_bytes()
+        assert json.loads(original.decode("utf-8"))["name"]==title
         c.call("project_save",{"path":"motion.outtake","expected_revision":rev},err=True)
         assert (root/"motion.outtake").read_bytes()==original
         c.call("project_close",{})
-        assert c.call("project_open",{"path":"motion.outtake"})["name"]=="MCP • Motion study"
+        reopened=c.call("project_open",{"path":"motion.outtake"})["name"]
+        assert reopened==title,ascii(reopened)
         # Start a worker and close the transport; no output should publish or child remain.
         if media:
             rev=c.call("project_summary")["revision"]
